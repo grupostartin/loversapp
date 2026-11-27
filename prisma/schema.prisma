@@ -1,0 +1,301 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  PROMOTER
+  DOOR
+  CUSTOMER
+}
+
+enum LotMode {
+  QUANTITY_OR_DATE
+  QUANTITY
+  MANUAL
+}
+
+enum TicketCategory {
+  UNISSEX
+  MASCULINO
+  FEMININO
+  MEIA
+  CORTESIA
+}
+
+enum DiscountType {
+  PERCENT
+  FIXED
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  CANCELLED
+}
+
+enum TicketStatus {
+  VALID
+  CANCELLED
+}
+
+enum CashType {
+  INCOME
+  EXPENSE
+}
+
+enum CashSource {
+  MANUAL
+  ORDER
+  DOOR
+}
+
+enum CheckInKind {
+  TICKET
+  LIST
+}
+
+enum CheckInResult {
+  OK
+  DUPLICATE
+  INVALID
+}
+
+model User {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String
+  role         Role      @default(CUSTOMER)
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  promoter     Promoter?
+  sessions     Session[]
+  orders       Order[]
+}
+
+model Session {
+  tokenHash String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+}
+
+model Promoter {
+  id            String           @id @default(cuid())
+  userId        String           @unique
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slug          String           @unique
+  canManageList Boolean          @default(false)
+  createdAt     DateTime         @default(now())
+  orders        Order[]
+  listEntries   GuestListEntry[]
+}
+
+model Image {
+  id        String   @id @default(cuid())
+  mime      String
+  data      Bytes
+  createdAt DateTime @default(now())
+}
+
+model Event {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  title       String
+  description String   @default("")
+  venue       String   @default("")
+  city        String   @default("")
+  startsAt    DateTime
+  published   Boolean  @default(false)
+  bannerId    String?
+  createdAt   DateTime @default(now())
+
+  listEnabled       Boolean      @default(false)
+  listFreeUntil     DateTime?
+  doorPriceCents    Int          @default(0)
+  listDiscountType  DiscountType @default(FIXED)
+  listDiscountValue Int          @default(0)
+
+  images      EventImage[]
+  sectors     Sector[]
+  coupons     Coupon[]
+  orders      Order[]
+  tickets     Ticket[]
+  listEntries GuestListEntry[]
+  cashEntries CashEntry[]
+  checkIns    CheckInLog[]
+}
+
+model EventImage {
+  id       String @id @default(cuid())
+  eventId  String
+  event    Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  imageId  String
+  caption  String @default("")
+  position Int    @default(0)
+}
+
+model Sector {
+  id          String   @id @default(cuid())
+  eventId     String
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  name        String
+  description String   @default("")
+  position    Int      @default(0)
+  lotMode     LotMode  @default(QUANTITY_OR_DATE)
+  lots        Lot[]
+  tickets     Ticket[]
+}
+
+model Lot {
+  id         String      @id @default(cuid())
+  sectorId   String
+  sector     Sector      @relation(fields: [sectorId], references: [id], onDelete: Cascade)
+  name       String
+  position   Int         @default(0)
+  quantity   Int
+  sold       Int         @default(0)
+  endsAt     DateTime?
+  manualOpen Boolean     @default(false)
+  closed     Boolean     @default(false)
+  prices     LotPrice[]
+  items      OrderItem[]
+  tickets    Ticket[]
+}
+
+model LotPrice {
+  id         String         @id @default(cuid())
+  lotId      String
+  lot        Lot            @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  category   TicketCategory
+  priceCents Int
+
+  @@unique([lotId, category])
+}
+
+model Coupon {
+  id         String       @id @default(cuid())
+  code       String       @unique
+  type       DiscountType
+  value      Int
+  eventId    String?
+  event      Event?       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  maxUses    Int?
+  uses       Int          @default(0)
+  validUntil DateTime?
+  active     Boolean      @default(true)
+  createdAt  DateTime     @default(now())
+  orders     Order[]
+}
+
+model Order {
+  id            String      @id @default(cuid())
+  code          String      @unique
+  eventId       String
+  event         Event       @relation(fields: [eventId], references: [id])
+  userId        String?
+  user          User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  promoterId    String?
+  promoter      Promoter?   @relation(fields: [promoterId], references: [id], onDelete: SetNull)
+  couponId      String?
+  coupon        Coupon?     @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  buyerName     String
+  buyerCpf      String
+  buyerEmail    String
+  buyerPhone    String
+  subtotalCents Int
+  discountCents Int         @default(0)
+  totalCents    Int
+  status        OrderStatus @default(PENDING)
+  isTest        Boolean     @default(true)
+  paidAt        DateTime?
+  createdAt     DateTime    @default(now())
+  items         OrderItem[]
+  tickets       Ticket[]
+
+  @@index([buyerCpf, buyerEmail])
+  @@index([promoterId])
+}
+
+model OrderItem {
+  id             String         @id @default(cuid())
+  orderId        String
+  order          Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lotId          String
+  lot            Lot            @relation(fields: [lotId], references: [id])
+  category       TicketCategory
+  quantity       Int
+  unitPriceCents Int
+}
+
+model Ticket {
+  id          String         @id @default(cuid())
+  code        String         @unique
+  eventId     String
+  event       Event          @relation(fields: [eventId], references: [id])
+  sectorId    String
+  sector      Sector         @relation(fields: [sectorId], references: [id])
+  lotId       String?
+  lot         Lot?           @relation(fields: [lotId], references: [id])
+  orderId     String?
+  order       Order?         @relation(fields: [orderId], references: [id])
+  category    TicketCategory
+  holderName  String
+  status      TicketStatus   @default(VALID)
+  isTest      Boolean        @default(false)
+  checkedInAt DateTime?
+  createdAt   DateTime       @default(now())
+
+  @@index([eventId])
+}
+
+model GuestListEntry {
+  id          String    @id @default(cuid())
+  eventId     String
+  event       Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  name        String
+  searchName  String
+  promoterId  String?
+  promoter    Promoter? @relation(fields: [promoterId], references: [id], onDelete: SetNull)
+  checkedInAt DateTime?
+  paidCents   Int?
+  createdAt   DateTime  @default(now())
+
+  @@unique([eventId, searchName])
+}
+
+model CashEntry {
+  id          String     @id @default(cuid())
+  eventId     String?
+  event       Event?     @relation(fields: [eventId], references: [id])
+  type        CashType
+  source      CashSource @default(MANUAL)
+  category    String
+  description String
+  amountCents Int
+  method      String     @default("")
+  date        DateTime   @default(now())
+  isTest      Boolean    @default(false)
+  orderId     String?
+  createdAt   DateTime   @default(now())
+}
+
+model CheckInLog {
+  clientId   String        @id
+  eventId    String
+  event      Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  kind       CheckInKind
+  targetId   String
+  result     CheckInResult
+  message    String        @default("")
+  deviceName String        @default("")
+  userId     String
+  scannedAt  DateTime
+  syncedAt   DateTime      @default(now())
+}

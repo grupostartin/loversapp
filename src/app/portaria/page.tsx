@@ -1,0 +1,33 @@
+import { requireRole } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { dateTime } from "@/lib/format";
+
+export const metadata = { title: "Portaria" };
+
+export default async function Door() {
+  await requireRole("ADMIN", "DOOR");
+  const events = await db.event.findMany({
+    where: { startsAt: { gte: new Date(Date.now() - 36 * 3600_000) } },
+    orderBy: { startsAt: "asc" },
+  });
+  return (
+    <div className="container medium">
+      <h1>Portaria</h1>
+      <p className="muted">Abra o evento com internet antes de começar, para o celular baixar os dados do modo offline.</p>
+      {events.length === 0 && <p className="card muted">Nenhum evento próximo.</p>}
+      <div className="stack">
+        {events.map((event) => (
+          // <a> comum: a navegação completa permite que o modo offline guarde a página.
+          <a key={event.id} href={`/portaria/${event.id}`} className="card row between">
+            <span>
+              <strong>{event.title}</strong>
+              <br />
+              <span className="muted small-text">{dateTime(event.startsAt)}</span>
+            </span>
+            <span className="btn">Abrir portaria</span>
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}

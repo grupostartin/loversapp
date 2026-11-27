@@ -1,0 +1,85 @@
+// O site trabalha no horário de Brasília (UTC-3, sem horário de verão),
+// mesmo que o servidor do Coolify esteja em UTC.
+export const TIME_ZONE = "America/Sao_Paulo";
+const OFFSET = "-03:00";
+
+export function money(cents: number): string {
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100);
+}
+
+/** "1.234,56", "1234.56" ou "50" -> centavos. Retorna null se não for um valor válido. */
+export function parseMoney(input: string): number | null {
+  let text = input.replace(/[R$\s]/g, "");
+  if (!text) return null;
+  if (text.includes(",")) text = text.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(text)) text = text.replace(/\./g, "");
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
+  return Math.round(Number(text) * 100);
+}
+
+export function centsToInput(cents: number): string {
+  return (cents / 100).toFixed(2).replace(".", ",");
+}
+
+export function dateTime(date: Date | string): string {
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: TIME_ZONE,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(date));
+}
+
+export function longDate(date: Date): string {
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: TIME_ZONE,
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+export function dateParts(date: Date): { day: string; month: string } {
+  const day = new Intl.DateTimeFormat("pt-BR", { timeZone: TIME_ZONE, day: "2-digit" }).format(date);
+  const month = new Intl.DateTimeFormat("pt-BR", { timeZone: TIME_ZONE, month: "short" })
+    .format(date)
+    .replace(".", "");
+  return { day, month };
+}
+
+/** Valor de um <input type="datetime-local"> -> Date. */
+export function fromLocalInput(value: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}:00${OFFSET}`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export function toLocalInput(date: Date | null | undefined): string {
+  if (!date) return "";
+  return new Date(date.getTime() - 3 * 3600_000).toISOString().slice(0, 16);
+}
+
+export const CATEGORY_LABEL = {
+  UNISSEX: "Inteira / Unissex",
+  MASCULINO: "Masculino",
+  FEMININO: "Feminino",
+  MEIA: "Meia-entrada",
+  CORTESIA: "Cortesia",
+} as const;
+
+export const LOT_MODE_LABEL = {
+  QUANTITY_OR_DATE: "Quantidade ou data (o que vier primeiro)",
+  QUANTITY: "Somente quantidade",
+  MANUAL: "Manual",
+} as const;
+
+export const ORDER_STATUS_LABEL = {
+  PENDING: "Aguardando pagamento",
+  PAID: "Pago",
+  CANCELLED: "Cancelado",
+} as const;
