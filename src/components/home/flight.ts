@@ -31,6 +31,7 @@ export function createFlight(root: HTMLElement) {
   const drawn = find<SVGPathElement>(".flight-drawn");
   const arrow = find<HTMLImageElement>(".flight-arrow");
   const target = find<HTMLElement>("[data-flight-target]");
+  const runway = find<HTMLElement>(".hero-runway");
   if (!hero || !after || !film || !svg || !ghost || !drawn || !arrow || !target) return null;
 
   const sprite = renderArrowSprite();
@@ -43,8 +44,8 @@ export function createFlight(root: HTMLElement) {
   let launchAt = 0;
 
   function layout() {
-    const vh = window.innerHeight;
-    launchAt = SCROLL.launch * vh;
+    // Mesma medida de "tela" usada em HomeMotion.
+    launchAt = SCROLL.launch * (runway?.offsetHeight || window.innerHeight);
     const base = offsetWithin(after!, root).y;
     const width = root.clientWidth;
     // A hero fica parada no topo da tela; no disparo, a página já rolou launchAt.

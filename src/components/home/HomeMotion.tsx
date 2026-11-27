@@ -66,16 +66,21 @@ export function HomeMotion({ children }: { children: ReactNode }) {
     const showcase = find(".showcase");
     const lines = [find(".showcase-line.one"), find(".showcase-line.two")];
     const ticket = find(".ticket-spin");
+    const runway = find(".hero-runway");
+    // Uma "tela" da linha do tempo mede 100svh. window.innerHeight muda no celular quando a
+    // barra de endereço some, e a animação pularia de quadro.
+    const screenHeight = () => runway?.offsetHeight || window.innerHeight;
 
     let dirty = true;
     let lastScroll = -1;
     const render = (scroll: number) => {
       const vh = window.innerHeight;
+      const unit = screenHeight();
 
       // Zoom na saída da hero, depois que o cupido atirou.
-      const out = clamp((scroll - SCROLL.runway * vh) / (vh * 0.85));
+      const out = clamp((scroll - SCROLL.runway * unit) / (unit * 0.85));
       const push = out * out;
-      if (hero) hero.style.visibility = scroll > (SCROLL.runway + 1.35) * vh ? "hidden" : "";
+      if (hero) hero.style.visibility = scroll > (SCROLL.runway + 1.35) * unit ? "hidden" : "";
       if (zoom) {
         zoom.style.transform = `scale(${1 + push * 0.45})`;
         zoom.style.opacity = String(1 - clamp(out * 1.25));
@@ -105,7 +110,7 @@ export function HomeMotion({ children }: { children: ReactNode }) {
       lenis.raf(time);
       const scroll = window.scrollY;
       // O vídeo é redesenhado a cada quadro de tela (inclui o movimento parado no topo).
-      const screens = scroll / window.innerHeight;
+      const screens = scroll / screenHeight();
       const idle = landedAt === null ? 0 : idleOffset(screens, Math.max(0, time - landedAt) / 1000);
       film?.render(filmPosition(screens) + idle);
       if (dirty || scroll !== lastScroll) {

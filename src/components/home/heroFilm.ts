@@ -54,13 +54,16 @@ export function createFilm(canvas: HTMLCanvasElement) {
   context.imageSmoothingQuality = "high";
   let format = "avif";
   let position = 0;
-  let painted = -1;
+  /** Quadro que está de fato na tela (pode ser um vizinho, enquanto o certo não carrega). */
+  let shown = -1;
   let cancelled = false;
 
   const nearest = (index: number) => {
     for (let d = 0; d < FILM.count; d++) {
-      const image = frames[index - d] ?? frames[index + d];
-      if (image) return image;
+      for (const i of [index - d, index + d]) {
+        const image = frames[i];
+        if (image) return { image, index: i };
+      }
     }
     return null;
   };
@@ -76,7 +79,8 @@ export function createFilm(canvas: HTMLCanvasElement) {
     const from = nearest(base);
     if (!from) return;
     context.clearRect(0, 0, width, height);
-    context.drawImage(from, 0, 0, width, height);
+    context.drawImage(from.image, 0, 0, width, height);
+    shown = from.index;
     const to = mix > 0.02 ? frames[base + 1] : undefined;
     if (to) {
       context.globalAlpha = mix;
@@ -129,10 +133,9 @@ export function createFilm(canvas: HTMLCanvasElement) {
       }
       if (cancelled) return;
       frames[index] = image;
-      // Repinta se este quadro está mais perto do atual do que o que está na tela.
-      const wanted = Math.round(position);
-      if (Math.abs(index - wanted) <= Math.abs(painted - wanted) || painted < 0) {
-        painted = index;
+      // Repinta se este quadro está mais perto do atual do que o que está na tela,
+      // ou se é o par usado na mistura.
+      if (shown < 0 || Math.abs(index - position) < Math.abs(shown - position) || index === Math.floor(position) + 1) {
         paint();
       }
     }
@@ -143,9 +146,8 @@ export function createFilm(canvas: HTMLCanvasElement) {
     resize,
     /** Posição em quadros (pode ser fracionária). */
     render(next: number) {
-      if (Math.abs(next - position) < 0.005 && painted >= 0) return;
+      if (Math.abs(next - position) < 0.005 && shown >= 0) return;
       position = Math.min(FILM.count - 1, Math.max(0, next));
-      painted = Math.round(position);
       paint();
     },
     destroy() {

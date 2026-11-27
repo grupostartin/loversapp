@@ -15,11 +15,12 @@ function canvasTexture(width: number, height: number, paint: (context: CanvasRen
 }
 
 /** Nome gigante e apagado que fica atrás da flecha. */
-function watermarkTexture() {
+function watermarkTexture(narrow: boolean) {
   return canvasTexture(2048, 520, (context) => {
+    // No celular o nome fica livre, acima do cupido, e por isso é mais forte.
     const gradient = context.createLinearGradient(0, 40, 0, 500);
-    gradient.addColorStop(0, "rgba(255,255,255,0.34)");
-    gradient.addColorStop(1, "rgba(255,255,255,0)");
+    gradient.addColorStop(0, `rgba(255,255,255,${narrow ? 0.92 : 0.34})`);
+    gradient.addColorStop(1, `rgba(255,255,255,${narrow ? 0.3 : 0})`);
     context.fillStyle = gradient;
     context.textAlign = "center";
     context.textBaseline = "middle";
@@ -61,7 +62,7 @@ export function HeroScene() {
       .catch(() => {})
       .then(() => {
         if (!alive) return;
-        wordMaterial.map = watermarkTexture();
+        wordMaterial.map = watermarkTexture(container.clientWidth <= 860);
         wordMaterial.needsUpdate = true;
       });
 
@@ -77,14 +78,17 @@ export function HeroScene() {
       camera.updateProjectionMatrix();
       clouds.forEach((layer) => layer.resize(width, height));
 
-      // No celular o nome fica atrás do cupido, em cima; no computador, embaixo.
-      const narrow = width <= 860;
+      // No celular o nome fica inteiro no topo, abaixo do menu; no computador, grande e embaixo.
+      narrow = width <= 860;
       const far = view(word.position.z);
-      word.scale.setScalar(far.width * 1.04);
-      word.position.y = far.height * (narrow ? 0.17 : -0.35);
+      const share = narrow ? 0.94 : 1.04;
+      word.scale.setScalar(far.width * share);
+      const wordHeight = width * share * (520 / 2048);
+      word.position.y = far.height * (narrow ? 0.5 - (72 + wordHeight / 2) / height : -0.35);
       lastClouds = -1;
     };
     let lastClouds = -1;
+    let narrow = false;
     const observer = new ResizeObserver(resize);
     observer.observe(container);
     resize();
@@ -109,7 +113,8 @@ export function HeroScene() {
         lastClouds = time;
       }
       frames++;
-      word.position.x = -eased.x * 0.5;
+      // No celular o nome ocupa a largura toda: sem deslocamento lateral, para não cortar.
+      word.position.x = narrow ? 0 : -eased.x * 0.5;
       renderer.render(scene, camera);
     };
 

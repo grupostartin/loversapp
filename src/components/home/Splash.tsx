@@ -37,6 +37,8 @@ function findLanding() {
 // Vale enquanto a aba estiver aberta: voltar para a página inicial navegando não repete.
 let alreadyPlayed = false;
 
+const hasSplash = (pathname: string) => pathname === "/" || pathname.startsWith("/evento/");
+
 /**
  * Abertura do site: a flecha do cupido cruza a tela, rasga o fundo ao meio
  * e as duas metades se afastam revelando a página.
@@ -46,10 +48,26 @@ export function Splash() {
   // Aparece para quem entra pela página inicial ou direto por um evento (link de promotor).
   // Painéis, portaria e ingresso ficam de fora, para ninguém esperar na fila.
   const [visible, setVisible] = useState(
-    () => !alreadyPlayed && (pathname === "/" || pathname.startsWith("/evento/")),
+    () => !alreadyPlayed && hasSplash(pathname),
   );
   const root = useRef<HTMLDivElement>(null);
   const skip = useRef<() => void>(() => {});
+
+  // Recarregar uma página com abertura começa do topo: o navegador não deve devolver a rolagem antiga.
+  useEffect(() => {
+    const leave = () => {
+      if (hasSplash(window.location.pathname)) history.scrollRestoration = "manual";
+    };
+    const back = () => {
+      history.scrollRestoration = "auto";
+    };
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("pageshow", back);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("pageshow", back);
+    };
+  }, []);
 
   useEffect(() => {
     const element = root.current;
@@ -58,6 +76,17 @@ export function Splash() {
     let frame = 0;
     let renderer: THREE.WebGLRenderer | null = null;
     let disposeScene = () => {};
+
+    // A abertura só funciona no topo. No celular, "overflow: hidden" não impede o navegador
+    // de rolar (rolagem restaurada tarde, âncora, toque), então a página é devolvida ao topo.
+    const holdTop = () => {
+      if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: "instant" });
+    };
+    const release = () => {
+      window.removeEventListener("scroll", holdTop);
+      document.documentElement.style.overflow = "";
+      history.scrollRestoration = "auto";
+    };
 
     const landed = () => {
       if (element.dataset.landed) return;
@@ -75,13 +104,16 @@ export function Splash() {
       open();
       landed();
       alreadyPlayed = true;
-      document.documentElement.style.overflow = "";
+      holdTop();
+      release();
       setVisible(false);
     };
     skip.current = finish;
 
+    history.scrollRestoration = "manual";
     document.documentElement.style.overflow = "hidden";
-    window.scrollTo(0, 0);
+    window.addEventListener("scroll", holdTop, { passive: true });
+    holdTop();
 
     const width = element.clientWidth;
     const height = element.clientHeight;
@@ -280,7 +312,7 @@ export function Splash() {
       cancelAnimationFrame(frame);
       clearTimeout(failsafe);
       clearTimeout(fadeTimer);
-      document.documentElement.style.overflow = "";
+      release();
       disposeScene();
       renderer?.dispose();
       renderer?.domElement.remove();
