@@ -50,12 +50,15 @@ export default async function AdminHome() {
     <div className="dash">
       <header className="dash-hero">
         {/* A flecha do cupido cruza o topo de tempos em tempos. */}
-        <svg className="dash-arrow" viewBox="0 0 220 24" aria-hidden="true">
+        {/* A moldura corta a flecha na borda: no iPhone, algo passando da tela alarga a página toda. */}
+        <div className="dash-sky" aria-hidden="true">
+        <svg className="dash-arrow" viewBox="0 0 220 24">
           <path className="trail" d="M0 12h150" />
           <path className="shaft" d="M120 12h72" />
           <path className="feather" d="M128 12l-10-8 18 8-18 8z" />
           <path className="heart" d="M216 12c-5-2-9-4-12-8-3-3-9-2-9 3 0 2 1 4 3 5-2 1-3 3-3 5 0 5 6 6 9 3 3-4 7-6 12-8z" />
         </svg>
+        </div>
 
         <div className="dash-welcome rise" style={order(0)}>
           <p>

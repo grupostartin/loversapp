@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
 import { GuestListSection } from "@/components/GuestListSection";
 import { Modal } from "@/components/Modal";
+import { SectionMenu } from "@/components/SectionMenu";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { dateTime } from "@/lib/format";
@@ -48,6 +49,10 @@ export default async function AdminEvent({
         <Link className="btn secondary" href={`/evento/${event.slug}`}>Ver página</Link>
       </div>
       <p className="muted event-sub">{dateTime(event.startsAt)}{event.venue && ` · ${event.venue}`}</p>
+      <SectionMenu
+        current={aba}
+        options={TABS.map(([key, label]) => ({ key, label, href: `/admin/eventos/${id}?aba=${key}` }))}
+      />
       <nav className="tabs">
         {TABS.map(([key, label]) => (
           <Link key={key} href={`/admin/eventos/${id}?aba=${key}`} className={aba === key ? "active" : ""}>{label}</Link>

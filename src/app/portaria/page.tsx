@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { dateTime } from "@/lib/format";
@@ -5,13 +6,16 @@ import { dateTime } from "@/lib/format";
 export const metadata = { title: "Portaria" };
 
 export default async function Door() {
-  await requireRole("ADMIN", "DOOR");
+  const user = await requireRole("ADMIN", "DOOR");
   const events = await db.event.findMany({
     where: { startsAt: { gte: new Date(Date.now() - 36 * 3600_000) } },
     orderBy: { startsAt: "asc" },
   });
   return (
     <div className="container medium">
+      {user.role === "ADMIN" && (
+        <Link href="/admin" className="btn secondary back-link">← Voltar ao painel admin</Link>
+      )}
       <h1>Portaria</h1>
       <p className="muted">Abra o evento com internet antes de começar, para o celular baixar os dados do modo offline.</p>
       {events.length === 0 && <p className="card muted">Nenhum evento próximo.</p>}

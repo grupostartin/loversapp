@@ -46,7 +46,7 @@ function signal(ok: boolean) {
   } catch {}
 }
 
-export function DoorApp({ eventId, title }: { eventId: string; title: string }) {
+export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; title: string; isAdmin?: boolean }) {
   const keys = useRef({
     manifest: `la_door_manifest_${eventId}`,
     queue: `la_door_queue_${eventId}`,
@@ -270,6 +270,11 @@ export function DoorApp({ eventId, title }: { eventId: string; title: string }) 
 
   return (
     <div className="container medium">
+      {/* Links comuns: a navegação completa mantém o funcionamento offline da portaria. */}
+      <nav className="row door-back" aria-label="Voltar">
+        <a className="btn secondary back-link" href="/portaria">← Eventos da portaria</a>
+        {isAdmin && <a className="btn secondary back-link" href="/admin">Painel admin</a>}
+      </nav>
       <div className="row between">
         <h1>{title}</h1>
         <span className={`badge ${connected ? "ok" : "warn"}`}>{connected ? "Online" : "Offline"}</span>
