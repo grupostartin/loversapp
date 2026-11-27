@@ -1,0 +1,98 @@
+import Link from "next/link";
+import { ActionForm } from "@/components/ActionForm";
+import { db } from "@/lib/db";
+import { CATEGORY_LABEL, dateTime, money, ORDER_STATUS_LABEL, phone } from "@/lib/format";
+import { cancelOrderAction } from "../actions";
+
+const PAGE = 100;
+
+/** Quem comprou ingresso deste evento. Só o administrador chega aqui. */
+export async function SoldTab({ eventId, query }: { eventId: string; query: string }) {
+  const digits = query.replace(/\D/g, "");
+  const where = {
+    eventId,
+    ...(query
+      ? {
+          OR: [
+            { buyerName: { contains: query, mode: "insensitive" as const } },
+            { buyerEmail: { contains: query, mode: "insensitive" as const } },
+            ...(digits.length >= 4 ? [{ buyerPhone: { contains: digits } }] : []),
+          ],
+        }
+      : {}),
+  };
+  const [orders, found, paid, items] = await Promise.all([
+    db.order.findMany({
+      where,
+      include: {
+        items: { include: { lot: { include: { sector: true } } } },
+        promoter: { include: { user: { select: { name: true } } } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: PAGE,
+    }),
+    db.order.count({ where }),
+    db.order.aggregate({ where: { eventId, status: "PAID" }, _sum: { totalCents: true }, _count: true }),
+    db.orderItem.aggregate({ where: { order: { eventId, status: "PAID" } }, _sum: { quantity: true } }),
+  ]);
+
+  return (
+    <>
+      <div className="sold-stats">
+        <div><span>Ingressos vendidos</span><strong>{items._sum.quantity ?? 0}</strong></div>
+        <div><span>Pedidos pagos</span><strong>{paid._count}</strong></div>
+        <div><span>Receita</span><strong>{money(paid._sum.totalCents ?? 0)}</strong></div>
+      </div>
+      <form className="search" role="search">
+        <input type="hidden" name="aba" value="vendidos" />
+        <input type="search" name="q" defaultValue={query} placeholder="Buscar por nome, e-mail ou telefone" aria-label="Buscar comprador" />
+        <button className="btn">Buscar</button>
+      </form>
+      {orders.length === 0 ? (
+        <p className="card muted">{query ? "Ninguém encontrado." : "Nenhuma venda ainda."}</p>
+      ) : (
+        <ul className="buyers">
+          {orders.map((order) => (
+            <li key={order.id}>
+              <div className="buyer-top">
+                <span className="avatar" aria-hidden="true">{order.buyerName.charAt(0).toUpperCase()}</span>
+                <div>
+                  <strong>{order.buyerName}</strong>
+                  <small>{dateTime(order.createdAt)}{order.promoter && ` · via ${order.promoter.user.name}`}</small>
+                </div>
+                <span className={`status ${order.status}`}>
+                  {ORDER_STATUS_LABEL[order.status]}{order.isTest && order.status === "PAID" ? " (teste)" : ""}
+                </span>
+              </div>
+              <dl className="buyer-contact">
+                <div><dt>E-mail</dt><dd><a href={`mailto:${order.buyerEmail}`}>{order.buyerEmail}</a></dd></div>
+                <div>
+                  <dt>Telefone</dt>
+                  <dd><a href={`https://wa.me/55${order.buyerPhone}`} target="_blank" rel="noreferrer">{phone(order.buyerPhone)}</a></dd>
+                </div>
+              </dl>
+              <p className="buyer-items">
+                {order.items.map((item) => `${item.quantity}x ${item.lot.sector.name} · ${item.lot.name} (${CATEGORY_LABEL[item.category]})`).join(", ")}
+              </p>
+              <div className="buyer-bottom">
+                <b>{money(order.totalCents)}</b>
+                <div className="row">
+                  <Link className="btn secondary small" href={`/pedido/${order.code}`}>Ver ingressos</Link>
+                  {order.status !== "CANCELLED" && (
+                    <ActionForm
+                      action={cancelOrderAction.bind(null, eventId)}
+                      confirm="Cancelar este pedido? Os ingressos deixam de valer. O dinheiro NÃO é devolvido automaticamente."
+                    >
+                      <button className="btn secondary small" name="orderId" value={order.id}>Cancelar</button>
+                    </ActionForm>
+                  )}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {found > PAGE && <p className="muted small-text">Mostrando os {PAGE} mais recentes de {found}. Use a busca para achar os demais.</p>}
+    </>
+  );
+}

@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useTransition, type ReactNode } from "react";
+import { useActionState, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { ModalContext } from "./Modal";
 import type { FormState } from "@/lib/forms";
 
 type Action = (state: FormState, data: FormData) => Promise<FormState>;
@@ -22,13 +23,20 @@ export function ActionForm({
   confirm?: string;
   resetOnSuccess?: boolean;
 }) {
-  const [state, dispatch] = useActionState(action, {});
+  const [initial] = useState<FormState>(() => ({}));
+  const [state, dispatch] = useActionState(action, initial);
+  const closeModal = useContext(ModalContext);
   const [pending, startTransition] = useTransition();
   const ref = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     if (resetOnSuccess && state.ok) ref.current?.reset();
   }, [state, resetOnSuccess]);
+
+  // Dentro de um popup, ele fecha sozinho quando a ação termina sem erro.
+  useEffect(() => {
+    if (state !== initial && !state.error) closeModal?.();
+  }, [state, initial, closeModal]);
 
   return (
     <form

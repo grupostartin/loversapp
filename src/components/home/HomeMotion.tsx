@@ -3,6 +3,7 @@
 import Lenis from "lenis";
 import "lenis/dist/lenis.css";
 import { useEffect, useRef, type ReactNode } from "react";
+import { createArrowLaunch } from "./arrowLaunch";
 import { createFlight } from "./flight";
 import { createFilm, filmPosition, idleOffset, SCROLL } from "./heroFilm";
 import { SPLASH_LANDED_EVENT, SPLASH_OPEN_EVENT } from "./Splash";
@@ -33,9 +34,12 @@ export function HomeMotion({ children }: { children: ReactNode }) {
     const play = () => (introFrame = requestAnimationFrame(() => home.classList.add("go")));
     // O movimento parado começa no pouso, a partir do quadro em que a flecha encaixa.
     let landedAt: number | null = null;
+    // O que é pesado e não aparece na abertura só começa depois dela.
+    let startHeavy = () => {};
     const land = () => {
       home.classList.add("landed");
       landedAt ??= performance.now();
+      startHeavy();
     };
     const splash = document.querySelector<HTMLElement>(".splash");
     if (!splash || splash.dataset.open) play();
@@ -59,6 +63,19 @@ export function HomeMotion({ children }: { children: ReactNode }) {
     const canvas = home.querySelector<HTMLCanvasElement>(".hero-film canvas");
     const film = canvas ? createFilm(canvas) : null;
     const flight = createFlight(home);
+    let filmTimer = 0;
+    let prepareTimer = 0;
+    let completeTimer = 0;
+    let heavyStarted = false;
+    startHeavy = () => {
+      if (heavyStarted) return;
+      heavyStarted = true;
+      // Espera a saída da abertura terminar: primeiro os quadros, depois a flecha da rolagem.
+      filmTimer = window.setTimeout(() => film?.start(), 500);
+      prepareTimer = window.setTimeout(() => void flight?.prepare(), 900);
+      completeTimer = window.setTimeout(() => film?.complete(), 3500);
+    };
+    if (landedAt !== null) startHeavy();
     const hero = find(".hero");
     const zoom = find(".hero-zoom");
     const art = find(".hero-art");
@@ -70,6 +87,20 @@ export function HomeMotion({ children }: { children: ReactNode }) {
     // Uma "tela" da linha do tempo mede 100svh. window.innerHeight muda no celular quando a
     // barra de endereço some, e a animação pularia de quadro.
     const screenHeight = () => runway?.offsetHeight || window.innerHeight;
+
+    const button = find(".hero-button");
+    const events = find("#eventos");
+    const launcher =
+      button && events
+        ? createArrowLaunch({
+            button,
+            destination: events,
+            home,
+            lenis,
+            flight,
+            canLaunch: () => window.scrollY < SCROLL.launch * screenHeight(),
+          })
+        : null;
 
     let dirty = true;
     let lastScroll = -1;
@@ -112,12 +143,14 @@ export function HomeMotion({ children }: { children: ReactNode }) {
       // O vídeo é redesenhado a cada quadro de tela (inclui o movimento parado no topo).
       const screens = scroll / screenHeight();
       const idle = landedAt === null ? 0 : idleOffset(screens, Math.max(0, time - landedAt) / 1000);
-      film?.render(filmPosition(screens) + idle);
+      film?.render(filmPosition(screens) + idle * (launcher?.idleAmount() ?? 1));
       if (dirty || scroll !== lastScroll) {
         dirty = false;
         lastScroll = scroll;
+        if (scroll > 2) film?.complete();
         render(scroll);
       }
+      launcher?.frame(time);
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
@@ -137,11 +170,15 @@ export function HomeMotion({ children }: { children: ReactNode }) {
     return () => {
       cancelAnimationFrame(frame);
       cancelAnimationFrame(introFrame);
+      clearTimeout(filmTimer);
+      clearTimeout(prepareTimer);
+      clearTimeout(completeTimer);
       window.removeEventListener(SPLASH_OPEN_EVENT, play);
       window.removeEventListener(SPLASH_LANDED_EVENT, land);
       sizes.disconnect();
       observer.disconnect();
       film?.destroy();
+      launcher?.destroy();
       lenis.destroy();
       home.classList.remove("motion", "go", "landed");
     };

@@ -2,14 +2,8 @@
 // leve até em celular simples.
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { ARROW_TAIL, ARROW_TIP, createCupidArrow } from "./cupidArrow";
-
-const LEFT = ARROW_TAIL - 0.15;
-const RIGHT = ARROW_TIP + 0.15;
-const RATIO = 3.4;
-
-/** Posição horizontal da ponta dentro da imagem (0 a 1). */
-export const SPRITE_TIP = (ARROW_TIP - LEFT) / (RIGHT - LEFT);
+import { SPRITE_LEFT as LEFT, SPRITE_RATIO as RATIO, SPRITE_RIGHT as RIGHT } from "./arrowShape";
+import { createCupidArrow } from "./cupidArrow";
 
 export function renderArrowSprite(): string | null {
   let renderer: THREE.WebGLRenderer;

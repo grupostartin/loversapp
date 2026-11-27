@@ -7,33 +7,40 @@ import { fromLocalInput, parseMoney } from "@/lib/format";
 import { field, handle, required, type FormState } from "@/lib/forms";
 import { UserError } from "@/lib/orders";
 
-export async function addEntry(_state: FormState, data: FormData): Promise<FormState> {
+/** Cria (id nulo) ou edita um lançamento. Só o administrador. */
+export async function saveEntry(id: string | null, _state: FormState, data: FormData): Promise<FormState> {
   await requireRole("ADMIN");
   return handle(async () => {
     const amountCents = parseMoney(field(data, "amount"));
     if (!amountCents) throw new UserError("Valor inválido.");
     const when = field(data, "date");
-    await db.cashEntry.create({
-      data: {
-        type: field(data, "type") === "INCOME" ? "INCOME" : "EXPENSE",
-        category: required(data, "category", "categoria", 40),
-        description: required(data, "description", "descrição", 200),
-        method: field(data, "method", 20),
-        amountCents,
-        eventId: field(data, "eventId") || null,
-        date: (when && fromLocalInput(when)) || new Date(),
-      },
-    });
-    revalidatePath("/admin/caixa");
+    const date = when ? fromLocalInput(when) : new Date();
+    if (!date) throw new UserError("Data inválida.");
+    const values = {
+      type: field(data, "type") === "INCOME" ? ("INCOME" as const) : ("EXPENSE" as const),
+      category: required(data, "category", "categoria", 40),
+      description: required(data, "description", "descrição", 200),
+      method: field(data, "method", 20),
+      amountCents,
+      eventId: field(data, "eventId") || null,
+      date,
+    };
+    if (id) {
+      // Lançamentos automáticos (vendas e portaria) não podem ser alterados: precisam bater com os pedidos.
+      const changed = await db.cashEntry.updateMany({ where: { id, source: "MANUAL" }, data: values });
+      if (changed.count !== 1) throw new UserError("Este lançamento não pode ser editado.");
+    } else {
+      await db.cashEntry.create({ data: values });
+    }
+    revalidatePath("/admin", "layout");
     return "Lançamento salvo.";
   });
 }
 
-export async function deleteEntry(_state: FormState, data: FormData): Promise<FormState> {
+export async function deleteEntry(id: string, _state: FormState, _data: FormData): Promise<FormState> {
   await requireRole("ADMIN");
   return handle(async () => {
-    // Lançamentos automáticos (vendas e portaria) não podem ser apagados.
-    await db.cashEntry.deleteMany({ where: { id: field(data, "id"), source: "MANUAL" } });
-    revalidatePath("/admin/caixa");
+    await db.cashEntry.deleteMany({ where: { id, source: "MANUAL" } });
+    revalidatePath("/admin", "layout");
   });
 }

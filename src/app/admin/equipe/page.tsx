@@ -1,5 +1,6 @@
 import { ActionForm } from "@/components/ActionForm";
 import { CopyLink } from "@/components/CopyButton";
+import { Modal } from "@/components/Modal";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { appUrl } from "@/lib/url";
@@ -17,9 +18,9 @@ export default async function Team() {
   const base = await appUrl();
   return (
     <>
-      <h1>Equipe</h1>
-      <section className="card">
-        <h2>Cadastrar pessoa</h2>
+      <div className="toolbar">
+        <h1>Equipe</h1>
+        <Modal label="+ Cadastrar pessoa" title="Cadastrar pessoa">
         <ActionForm action={createMember} resetOnSuccess>
           <div className="form-grid">
             <label>
@@ -38,7 +39,8 @@ export default async function Team() {
             <button className="btn">Cadastrar</button>
           </div>
         </ActionForm>
-      </section>
+        </Modal>
+      </div>
       {users.map((user) => (
         <section className="card" key={user.id}>
           <div className="row between">
@@ -50,8 +52,8 @@ export default async function Team() {
             </div>
           </div>
           {user.promoter && <CopyLink url={`${base}/p/${user.promoter.slug}`} />}
-          <details style={{ marginTop: 12 }}>
-            <summary>Gerenciar</summary>
+          <div style={{ marginTop: 12 }}>
+          <Modal label="Gerenciar" title={user.name} className="btn secondary small">
             <ActionForm action={memberCommand.bind(null, user.id)}>
               <div className="row">
                 <button className="btn secondary small" name="command" value="active">{user.active ? "Desativar acesso" : "Reativar acesso"}</button>
@@ -68,7 +70,8 @@ export default async function Team() {
                 <button className="btn small" name="command" value="password">Trocar senha</button>
               </div>
             </ActionForm>
-          </details>
+          </Modal>
+          </div>
         </section>
       ))}
     </>

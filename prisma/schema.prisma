@@ -161,6 +161,7 @@ model Lot {
   position   Int         @default(0)
   quantity   Int
   sold       Int         @default(0)
+  startsAt   DateTime?
   endsAt     DateTime?
   manualOpen Boolean     @default(false)
   closed     Boolean     @default(false)

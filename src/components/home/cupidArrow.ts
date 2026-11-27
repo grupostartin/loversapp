@@ -1,5 +1,6 @@
 // Flecha do cupido em 3D, apontando para +X, com um coração na ponta.
 import * as THREE from "three";
+import { ARROW_TIP } from "./arrowShape";
 
 function heartGeometry() {
   const shape = new THREE.Shape();
@@ -13,8 +14,8 @@ function heartGeometry() {
     bevelEnabled: true,
     bevelThickness: 0.34,
     bevelSize: 0.24,
-    bevelSegments: 20,
-    curveSegments: 56,
+    bevelSegments: 10,
+    curveSegments: 32,
   });
   geometry.center();
   // Gira para a ponta de baixo do coração virar a ponta da flecha.
@@ -30,10 +31,6 @@ function featherGeometry() {
   shape.lineTo(0.75, 0);
   return new THREE.ShapeGeometry(shape, 24);
 }
-
-/** Medidas no eixo X, em relação ao centro do grupo. */
-export const ARROW_TIP = 3.45;
-export const ARROW_TAIL = -3.35;
 
 export function createCupidArrow({ heartScale = 0.5, thickness = 1 } = {}) {
   const arrow = new THREE.Group();

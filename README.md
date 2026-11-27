@@ -15,6 +15,13 @@ O login do administrador está em `ADMIN_EMAIL` e `ADMIN_PASSWORD` no `.env`.
 
 Conferências: `npm test`, `npm run typecheck` e `npm run build`.
 
+## Dados de demonstração e dashboard
+
+- `npm run admin:local -- email senha`: administrador de teste, só no banco local.
+- `npm run demo:criar` / `npm run demo:apagar`: eventos, vendas, lista e caixa fictícios.
+- No site no ar, pelo Terminal da aplicação no Coolify: `DEMO_ONLINE=sim npx tsx scripts/dados-demo.ts criar` (ou `apagar`). Os eventos fictícios futuros aparecem no site público. Apague antes de abrir as vendas reais.
+- Ícones animados em `src/components/icons-animated` (lucide-animated.com, licença MIT).
+
 ## Endereços
 
 | Endereço | Quem usa |
@@ -55,6 +62,7 @@ Ingressos de teste aparecem marcados como **TESTE** na portaria e também são a
 
 ## Regras
 
+- **Período de venda:** cada lote pode ter "vender a partir de" e "vender até". A fila é em ordem: um lote programado não é ultrapassado pelo seguinte.
 - **Lote:** cada setor vira por quantidade ou data, só por quantidade, ou manualmente. O admin pode encerrar um lote em qualquer modo.
 - **Lista:** entrada grátis até o horário limite. Depois, vale o preço de portaria menos o desconto, e a cobrança entra no caixa.
 - **Promotor:** sem comissão. A venda é atribuída por 30 dias a quem abriu o link, no mesmo aparelho (vale o último link aberto).
@@ -75,6 +83,7 @@ As cores e fontes estão no bloco `:root` de `src/app/globals.css`.
 | Nuvens e nome ao fundo da hero | `src/components/home/HeroScene.tsx` e `clouds.ts` |
 | Caminho da flecha até o botão de compra | `src/components/home/flight.ts` |
 | Rolagem, zoom na saída da hero e entradas | `src/components/home/HomeMotion.tsx` |
+| Botão "Garantir ingresso" virando flecha | `src/components/home/arrowLaunch.ts` |
 | Menu de navegação | `src/components/SiteHeader.tsx` e `src/app/header.css` |
 
 Na abertura, a flecha atravessa a tela, rasga o fundo e pousa no arco do cupido. Ao rolar, ele mira e atira; no clarão, a flecha 3D assume e desenha o caminho até o botão de compra.

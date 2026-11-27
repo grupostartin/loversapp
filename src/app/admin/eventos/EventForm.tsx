@@ -2,6 +2,7 @@ import { ActionForm } from "@/components/ActionForm";
 import type { Event } from "@/generated/prisma/client";
 import { centsToInput, toLocalInput } from "@/lib/format";
 import { saveEvent } from "./actions";
+import { TicketBuilder } from "./TicketBuilder";
 
 export function EventForm({ event }: { event?: Event }) {
   const discount = event
@@ -27,6 +28,7 @@ export function EventForm({ event }: { event?: Event }) {
           {event?.bannerId && <img className="full banner" src={`/api/img/${event.bannerId}`} alt="Banner atual" />}
         </div>
       </section>
+      {!event && <TicketBuilder />}
       <section className="card">
         <h2>Lista</h2>
         <label className="check"><input type="checkbox" name="listEnabled" defaultChecked={event?.listEnabled} />Este evento tem lista</label>
@@ -48,7 +50,7 @@ export function EventForm({ event }: { event?: Event }) {
       </section>
       <section className="card">
         <label className="check"><input type="checkbox" name="published" defaultChecked={event?.published} />Publicado (aparece no site)</label>
-        <button className="btn" style={{ marginTop: 14 }}>Salvar evento</button>
+        <button className="btn block" style={{ marginTop: 14 }}>{event ? "Salvar alterações" : "Criar evento"}</button>
       </section>
     </ActionForm>
   );

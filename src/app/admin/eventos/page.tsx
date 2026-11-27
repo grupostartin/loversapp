@@ -1,42 +1,79 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { dateTime } from "@/lib/format";
+import { dateParts, dateTime, money } from "@/lib/format";
 
-export default async function AdminEvents() {
+export default async function AdminEvents({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
   await requireRole("ADMIN");
-  const events = await db.event.findMany({
-    orderBy: { startsAt: "desc" },
-    include: { _count: { select: { tickets: { where: { status: "VALID" } } } } },
-  });
+  const past = (await searchParams).ver === "encerrados";
+  // Um evento só vira "encerrado" 12 horas depois do início.
+  const limit = new Date(Date.now() - 12 * 3600_000);
+  const [events, upcomingCount, pastCount, revenue] = await Promise.all([
+    db.event.findMany({
+      where: { startsAt: past ? { lt: limit } : { gte: limit } },
+      orderBy: { startsAt: past ? "desc" : "asc" },
+      include: {
+        sectors: { select: { lots: { select: { sold: true, quantity: true } } } },
+        _count: { select: { tickets: { where: { status: "VALID" } } } },
+      },
+    }),
+    db.event.count({ where: { startsAt: { gte: limit } } }),
+    db.event.count({ where: { startsAt: { lt: limit } } }),
+    db.order.groupBy({ by: ["eventId"], where: { status: "PAID" }, _sum: { totalCents: true } }),
+  ]);
+
   return (
     <>
-      <div className="row between">
+      <div className="toolbar">
         <h1>Eventos</h1>
-        <Link className="btn" href="/admin/eventos/novo">Novo evento</Link>
+        <Link className="btn" href="/admin/eventos/novo">+ Novo evento</Link>
       </div>
-      <section className="card table-wrap">
-        {events.length === 0 ? (
-          <p className="muted">Nenhum evento cadastrado.</p>
-        ) : (
-          <table>
-            <thead><tr><th>Evento</th><th>Data</th><th>Situação</th><th className="num">Ingressos</th><th /></tr></thead>
-            <tbody>
-              {events.map((event) => (
-                <tr key={event.id}>
-                  <td><strong>{event.title}</strong></td>
-                  <td>{dateTime(event.startsAt)}</td>
-                  <td>
-                    <span className={`badge ${event.published ? "ok" : ""}`}>{event.published ? "Publicado" : "Rascunho"}</span>
-                  </td>
-                  <td className="num">{event._count.tickets}</td>
-                  <td className="num"><Link className="btn secondary small" href={`/admin/eventos/${event.id}`}>Configurar</Link></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
+      <nav className="chips" aria-label="Filtrar eventos">
+        <Link href="/admin/eventos" aria-current={!past ? "page" : undefined}>Próximos <b>{upcomingCount}</b></Link>
+        <Link href="/admin/eventos?ver=encerrados" aria-current={past ? "page" : undefined}>Encerrados <b>{pastCount}</b></Link>
+      </nav>
+      {events.length === 0 ? (
+        <p className="card muted">{past ? "Nenhum evento encerrado." : "Nenhum evento próximo. Crie o primeiro."}</p>
+      ) : (
+        <ul className="event-cards">
+          {events.map((event) => {
+            const lots = event.sectors.flatMap((sector) => sector.lots);
+            const sold = lots.reduce((sum, lot) => sum + lot.sold, 0);
+            const capacity = lots.reduce((sum, lot) => sum + lot.quantity, 0);
+            const percent = capacity ? Math.min(100, Math.round((sold / capacity) * 100)) : 0;
+            const { day, month } = dateParts(event.startsAt);
+            const total = revenue.find((row) => row.eventId === event.id)?._sum.totalCents ?? 0;
+            return (
+              <li key={event.id} className="event-card">
+                <Link href={`/admin/eventos/${event.id}`} className="event-cover">
+                  {event.bannerId && <img src={`/api/img/${event.bannerId}`} alt="" loading="lazy" />}
+                  <span className="event-date"><strong>{day}</strong>{month}</span>
+                  <span className={`badge ${event.published ? "ok" : ""}`}>
+                    {past ? "Encerrado" : event.published ? "Publicado" : "Rascunho"}
+                  </span>
+                </Link>
+                <div className="event-body">
+                  <h2>{event.title}</h2>
+                  <p className="muted small-text">{dateTime(event.startsAt)}{event.venue && ` · ${event.venue}`}</p>
+                  <div className="meter" role="img" aria-label={`${percent}% dos ingressos vendidos`}>
+                    <i style={{ width: `${percent}%` }} />
+                  </div>
+                  <dl>
+                    <div><dt>Vendidos</dt><dd>{sold}{capacity ? ` / ${capacity}` : ""}</dd></div>
+                    <div><dt>Ingressos válidos</dt><dd>{event._count.tickets}</dd></div>
+                    <div><dt>Receita</dt><dd>{money(total)}</dd></div>
+                  </dl>
+                  <div className="event-actions">
+                    <Link className="btn small" href={`/admin/eventos/${event.id}`}>Ingressos vendidos</Link>
+                    <Link className="btn secondary small" href={`/admin/eventos/${event.id}?aba=lotes`}>Lotes e preços</Link>
+                    <Link className="btn secondary small" href={`/admin/eventos/${event.id}?aba=dados`}>Editar</Link>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </>
   );
 }

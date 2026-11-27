@@ -10,6 +10,7 @@ import { addNames } from "@/lib/guestlist";
 import { cancelOrder, newCode, UserError } from "@/lib/orders";
 import { slugify } from "@/lib/rules";
 import { saveImage } from "@/lib/uploads";
+import { PRICE_CATEGORIES } from "./LotFields";
 
 /** Toda ação daqui exige admin e atualiza as telas. */
 async function admin(work: () => Promise<string | void>): Promise<FormState> {
@@ -33,6 +34,52 @@ function optionalDate(data: FormData, name: string): Date | null {
   return date;
 }
 
+/** Lê e confere os campos de um lote (ver LotFields). */
+function parseLot(data: FormData, prefix = "") {
+  const name = required(data, `${prefix}name`, "nome do lote", 60);
+  const quantity = integer(data, `${prefix}quantity`, "Quantidade", 1);
+  const startsAt = optionalDate(data, `${prefix}startsAt`);
+  const endsAt = optionalDate(data, `${prefix}endsAt`);
+  if (startsAt && endsAt && endsAt <= startsAt) {
+    throw new UserError(`${name}: "Vender até" precisa ser depois de "Vender a partir de".`);
+  }
+  const prices = PRICE_CATEGORIES.map((category) => {
+    const raw = field(data, `${prefix}price_${category}`);
+    const cents = raw ? parseMoney(raw) : null;
+    if (raw && cents === null) throw new UserError(`${name}: preço inválido.`);
+    return { category, cents };
+  });
+  if (prices.every((p) => p.cents === null)) throw new UserError(`${name}: preencha pelo menos um preço.`);
+  return { name, quantity, startsAt, endsAt, prices };
+}
+
+const lotMode = (value: string) =>
+  (["QUANTITY", "MANUAL"].includes(value) ? value : "QUANTITY_OR_DATE") as "QUANTITY" | "MANUAL" | "QUANTITY_OR_DATE";
+
+/** Ingressos preenchidos na criação do evento, agrupados por setor. */
+function parseTickets(data: FormData) {
+  const sectors = new Map<string, { name: string; lotMode: ReturnType<typeof lotMode>; lots: ReturnType<typeof parseLot>[] }>();
+  for (const row of data.getAll("ticketRow").slice(0, 40)) {
+    const prefix = `t${String(row)}_`;
+    const name = required(data, `${prefix}sector`, "setor", 60);
+    const sector = sectors.get(name.toLowerCase()) ?? { name, lotMode: lotMode(field(data, `${prefix}lotMode`)), lots: [] };
+    sector.lots.push(parseLot(data, prefix));
+    sectors.set(name.toLowerCase(), sector);
+  }
+  return [...sectors.values()].map((sector, position) => ({
+    name: sector.name,
+    lotMode: sector.lotMode,
+    position,
+    lots: {
+      create: sector.lots.map(({ prices, ...lot }, index) => ({
+        ...lot,
+        position: index + 1,
+        prices: { create: prices.flatMap((p) => (p.cents === null ? [] : [{ category: p.category, priceCents: p.cents }])) },
+      })),
+    },
+  }));
+}
+
 export async function saveEvent(eventId: string | null, _state: FormState, data: FormData) {
   return admin(async () => {
     const title = required(data, "title", "nome do evento", 120);
@@ -48,6 +95,7 @@ export async function saveEvent(eventId: string | null, _state: FormState, data:
       discountType === "PERCENT"
         ? integer(data, "listDiscountValue", "Desconto da lista (%)", 0, 100)
         : money(data, "listDiscountValue", "Desconto da lista");
+    const tickets = eventId ? [] : parseTickets(data);
     const bannerId = await saveImage(data.get("banner"));
 
     const values = {
@@ -67,7 +115,7 @@ export async function saveEvent(eventId: string | null, _state: FormState, data:
     };
 
     if (!eventId) {
-      const event = await db.event.create({ data: values });
+      const event = await db.event.create({ data: { ...values, sectors: { create: tickets } } });
       redirect(`/admin/eventos/${event.id}?aba=lotes`);
     }
     const before = await db.event.findUniqueOrThrow({ where: { id: eventId } });
@@ -147,32 +195,19 @@ export async function deleteSector(eventId: string, sectorId: string, _state: Fo
   });
 }
 
-const PRICE_CATEGORIES = ["UNISSEX", "MASCULINO", "FEMININO", "MEIA"] as const;
-
 export async function saveLot(sectorId: string, lotId: string | null, _state: FormState, data: FormData) {
   return admin(async () => {
-    const name = required(data, "name", "nome do lote", 60);
-    const quantity = integer(data, "quantity", "Quantidade", 1);
-    const endsAt = optionalDate(data, "endsAt");
-    const prices = PRICE_CATEGORIES.map((category) => {
-      const raw = field(data, `price_${category}`);
-      const cents = raw ? parseMoney(raw) : null;
-      if (raw && cents === null) throw new UserError("Preço inválido.");
-      return { category, cents };
-    });
-    if (prices.every((p) => p.cents === null)) throw new UserError("Preencha pelo menos um preço.");
+    const { prices, ...values } = parseLot(data);
 
     await db.$transaction(async (tx) => {
       let id = lotId;
       if (id) {
         const lot = await tx.lot.findUniqueOrThrow({ where: { id, sectorId } });
-        if (quantity < lot.sold) throw new UserError(`Já foram vendidos ${lot.sold} ingressos deste lote.`);
-        await tx.lot.update({ where: { id }, data: { name, quantity, endsAt } });
+        if (values.quantity < lot.sold) throw new UserError(`Já foram vendidos ${lot.sold} ingressos deste lote.`);
+        await tx.lot.update({ where: { id }, data: values });
       } else {
         const last = await tx.lot.aggregate({ where: { sectorId }, _max: { position: true } });
-        const lot = await tx.lot.create({
-          data: { sectorId, name, quantity, endsAt, position: (last._max.position ?? 0) + 1 },
-        });
+        const lot = await tx.lot.create({ data: { sectorId, ...values, position: (last._max.position ?? 0) + 1 } });
         id = lot.id;
       }
       for (const { category, cents } of prices) {

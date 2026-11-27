@@ -2,7 +2,7 @@
 // página até acertar o botão de compra. A posição é calculada direto da rolagem,
 // sem atraso: no fim da página a flecha já chegou.
 import { FILM, SCROLL } from "./heroFilm";
-import { renderArrowSprite, SPRITE_TIP } from "./flightSprite";
+import { SPRITE_TIP } from "./arrowShape";
 
 const SAMPLES = 500;
 
@@ -34,15 +34,25 @@ export function createFlight(root: HTMLElement) {
   const runway = find<HTMLElement>(".hero-runway");
   if (!hero || !after || !film || !svg || !ghost || !drawn || !arrow || !target) return null;
 
-  const sprite = renderArrowSprite();
-  if (sprite) arrow.src = sprite;
+  /** Fotografa a flecha 3D. Fica para depois da abertura, porque cria uma segunda cena 3D. */
+  let preparing: Promise<void> | null = null;
+  function prepare() {
+    preparing ??= import("./flightSprite")
+      .then(({ renderArrowSprite }) => {
+        const sprite = renderArrowSprite();
+        if (sprite) arrow!.src = sprite;
+      })
+      .catch(() => {
+        preparing = null; // rede falhou: tenta de novo na próxima chamada
+      });
+    return preparing;
+  }
 
   let total = 0;
   let table: { length: number; y: number }[] = [];
   let startY = 0;
   let endY = 0;
   let launchAt = 0;
-
   function layout() {
     // Mesma medida de "tela" usada em HomeMotion.
     launchAt = SCROLL.launch * (runway?.offsetHeight || window.innerHeight);
@@ -101,18 +111,25 @@ export function createFlight(root: HTMLElement) {
     return a.length + (b.length - a.length) * clamp((y - a.y) / (b.y - a.y || 1));
   }
 
-  /** scroll em pixels. Antes do disparo a flecha está no arco do cupido. */
-  function update(scroll: number) {
-    if (!total) return;
+  /** Ponto do caminho, direção e avanço para uma rolagem em pixels. */
+  function locate(scroll: number) {
     const max = Math.max(launchAt + 1, document.documentElement.scrollHeight - window.innerHeight);
     const flying = scroll >= launchAt;
     const progress = clamp((scroll - launchAt) / (max - launchAt));
     const length = progress >= 0.999 ? total : lengthAt(startY + (endY - startY) * progress);
-    drawn!.style.strokeDashoffset = String(total - length);
-
     const tip = drawn!.getPointAtLength(length);
     const back = drawn!.getPointAtLength(Math.max(0, length - 26));
     const angle = length < 26 ? 0.08 : Math.atan2(tip.y - back.y, tip.x - back.x);
+    return { tip, angle, length, progress, flying };
+  }
+
+  /** scroll em pixels. Antes do disparo a flecha está no arco do cupido. */
+  function update(scroll: number) {
+    if (!total) return;
+    // Se a pessoa rolar antes da preparação agendada, a flecha é criada na hora.
+    if (scroll >= launchAt * 0.6) void prepare();
+    const { tip, angle, length, progress, flying } = locate(scroll);
+    drawn!.style.strokeDashoffset = String(total - length);
     const w = arrow!.offsetWidth;
     const h = arrow!.offsetHeight;
     arrow!.style.transformOrigin = `${w * SPRITE_TIP}px ${h / 2}px`;
@@ -122,5 +139,5 @@ export function createFlight(root: HTMLElement) {
     target!.classList.toggle("hit", progress > 0.985);
   }
 
-  return { layout, update };
+  return { layout, update, prepare };
 }

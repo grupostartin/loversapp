@@ -83,3 +83,9 @@ export const ORDER_STATUS_LABEL = {
   PAID: "Pago",
   CANCELLED: "Cancelado",
 } as const;
+
+/** "31999998888" -> "(31) 99999-8888". Outros formatos voltam como vieram. */
+export function phone(digits: string): string {
+  const match = /^(\d{2})(\d{4,5})(\d{4})$/.exec(digits);
+  return match ? `(${match[1]}) ${match[2]}-${match[3]}` : digits;
+}

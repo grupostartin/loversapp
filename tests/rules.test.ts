@@ -88,3 +88,13 @@ test("dinheiro e horário de Brasília", () => {
   assert.equal(date.toISOString(), "2027-01-01T02:00:00.000Z");
   assert.equal(toLocalInput(date), "2026-12-31T23:00");
 });
+
+test("lote com início futuro fica programado e nenhum lote posterior passa na frente", () => {
+  const now = new Date("2026-11-27T12:00:00Z");
+  const base = { quantity: 10, sold: 0, endsAt: null, manualOpen: false, closed: false };
+  const first = { ...base, position: 1, startsAt: new Date("2026-11-28T12:00:00Z") };
+  const second = { ...base, position: 2, startsAt: null };
+  assert.equal(activeLot([first, second], "QUANTITY_OR_DATE", now), null);
+  assert.equal(lotStatus(first, [first, second], "QUANTITY_OR_DATE", now), "SCHEDULED");
+  assert.equal(activeLot([first, second], "QUANTITY_OR_DATE", new Date("2026-11-29T00:00:00Z")), first);
+});

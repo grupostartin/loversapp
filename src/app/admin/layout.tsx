@@ -1,23 +1,18 @@
 import type { ReactNode } from "react";
-import { PanelShell } from "@/components/PanelShell";
+import { AdminNav } from "@/components/dashboard/AdminNav";
 import { requireRole } from "@/lib/auth";
+import "./admin.css";
 
 export const metadata = { title: "Painel admin" };
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   await requireRole("ADMIN");
   return (
-    <PanelShell
-      links={[
-        ["/admin", "Visão geral"],
-        ["/admin/eventos", "Eventos"],
-        ["/admin/cupons", "Cupons"],
-        ["/admin/equipe", "Equipe"],
-        ["/admin/caixa", "Fluxo de caixa"],
-        ["/portaria", "Portaria"],
-      ]}
-    >
-      {children}
-    </PanelShell>
+    <div className="admin">
+      <div className="admin-inner">
+        <AdminNav />
+        <div className="admin-content">{children}</div>
+      </div>
+    </div>
   );
 }

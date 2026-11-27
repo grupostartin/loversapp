@@ -108,7 +108,13 @@ export function createFilm(canvas: HTMLCanvasElement) {
     return image;
   };
 
-  const queue = loadOrder();
+  // Primeiro só o necessário: o cupido parado (quadros iniciais) e um quadro a cada 8.
+  // Os demais vêm depois, ou na hora em que a pessoa começa a rolar.
+  const essential = (i: number) =>
+    i <= FILM.idle + 1 || i % 8 === 0 || i === FILM.launch || i === FILM.jump || i === FILM.count - 1;
+  const order = loadOrder();
+  const queue = order.filter(essential);
+  let later = order.filter((i) => !essential(i));
   // O primeiro quadro decide o formato: se o AVIF não abrir, usa WebP.
   const firstFrame = (async () => {
     const index = queue.shift()!;
@@ -140,10 +146,34 @@ export function createFilm(canvas: HTMLCanvasElement) {
       }
     }
   };
-  for (let i = 0; i < 4; i++) void worker();
+  let started = false;
+  let wantsAll = false;
+  let running = 0;
+  const run = () => {
+    while (running < 4 && queue.length) {
+      running++;
+      void worker().finally(() => running--);
+    }
+  };
+  /** Coloca o restante dos quadros na fila. */
+  const complete = () => {
+    wantsAll = true;
+    if (!started || !later.length) return;
+    queue.push(...later);
+    later = [];
+    run();
+  };
 
   return {
     resize,
+    /** Começa a baixar os quadros. Chamado depois da abertura, para não disputar com ela. */
+    start() {
+      if (started) return;
+      started = true;
+      run();
+      if (wantsAll) complete();
+    },
+    complete,
     /** Posição em quadros (pode ser fracionária). */
     render(next: number) {
       if (Math.abs(next - position) < 0.005 && shown >= 0) return;

@@ -7,12 +7,13 @@ export interface LotLike {
   position: number;
   quantity: number;
   sold: number;
+  startsAt?: Date | null;
   endsAt: Date | null;
   manualOpen: boolean;
   closed: boolean;
 }
 
-export type LotStatus = "ACTIVE" | "WAITING" | "SOLD_OUT" | "EXPIRED" | "CLOSED";
+export type LotStatus = "ACTIVE" | "WAITING" | "SCHEDULED" | "SOLD_OUT" | "EXPIRED" | "CLOSED";
 
 function isAvailable(lot: LotLike, mode: LotModeName, now: Date): boolean {
   if (lot.closed || lot.sold >= lot.quantity) return false;
@@ -21,10 +22,15 @@ function isAvailable(lot: LotLike, mode: LotModeName, now: Date): boolean {
   return true;
 }
 
+const notStarted = (lot: LotLike, now: Date) => Boolean(lot.startsAt && now < lot.startsAt);
+
 /** Lote que está à venda agora em um setor (ou null se não houver). */
 export function activeLot<T extends LotLike>(lots: T[], mode: LotModeName, now = new Date()): T | null {
   const sorted = [...lots].sort((a, b) => a.position - b.position);
-  return sorted.find((lot) => isAvailable(lot, mode, now)) ?? null;
+  const next = sorted.find((lot) => isAvailable(lot, mode, now)) ?? null;
+  // A fila é em ordem: se o próximo lote ainda não abriu, nenhum lote posterior passa na frente.
+  if (next && mode !== "MANUAL" && notStarted(next, now)) return null;
+  return next;
 }
 
 export function lotStatus<T extends LotLike>(lot: T, lots: T[], mode: LotModeName, now = new Date()): LotStatus {
@@ -32,6 +38,7 @@ export function lotStatus<T extends LotLike>(lot: T, lots: T[], mode: LotModeNam
   if (lot.closed) return "CLOSED";
   if (lot.sold >= lot.quantity) return "SOLD_OUT";
   if (mode === "QUANTITY_OR_DATE" && lot.endsAt && now >= lot.endsAt) return "EXPIRED";
+  if (mode !== "MANUAL" && notStarted(lot, now)) return "SCHEDULED";
   return "WAITING";
 }
 
