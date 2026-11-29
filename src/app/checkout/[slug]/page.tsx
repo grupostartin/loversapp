@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
-import { currentUser } from "@/lib/auth";
+import { requireAccount } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { CATEGORY_LABEL, money } from "@/lib/format";
 import { resolveSelection, UserError } from "@/lib/orders";
 import { createOrder } from "./actions";
+import { TicketHolders } from "./TicketHolders";
 
 export default async function Checkout({
   params,
@@ -17,10 +18,10 @@ export default async function Checkout({
   const { slug } = await params;
   const event = await db.event.findUnique({ where: { slug } });
   if (!event) notFound();
-  const user = await currentUser();
-  const selection = Object.entries(await searchParams)
-    .filter(([key]) => key.startsWith("q_"))
-    .map(([key, value]) => ({ priceId: key.slice(2), quantity: Number(value) }));
+  const chosen = Object.entries(await searchParams).filter(([key]) => key.startsWith("q_"));
+  // A escolha vai junto para a compra continuar depois do cadastro.
+  const user = await requireAccount(`/checkout/${slug}?${new URLSearchParams(chosen)}`, "/cadastro");
+  const selection = chosen.map(([key, value]) => ({ priceId: key.slice(2), quantity: Number(value) }));
 
   let items: Awaited<ReturnType<typeof resolveSelection>>;
   try {
@@ -37,7 +38,12 @@ export default async function Checkout({
     );
   }
   const total = items.reduce((sum, i) => sum + i.quantity * i.unitPriceCents, 0);
-  const customer = user?.role === "CUSTOMER" ? user : null;
+  const tickets = items.flatMap((item) =>
+    Array.from({ length: item.quantity }, (_, n) => ({
+      key: `${item.priceId}_${n}`,
+      label: `${item.label} (${CATEGORY_LABEL[item.category]})`,
+    })),
+  );
 
   return (
     <div className="container medium">
@@ -58,19 +64,18 @@ export default async function Checkout({
       </section>
       <section className="card">
         <h2>Seus dados</h2>
-        {!customer && (
-          <p className="muted small-text">
-            Não precisa criar conta. Se preferir, <Link href="/entrar"><u>entre</u></Link> ou{" "}
-            <Link href="/cadastro"><u>cadastre-se</u></Link> antes de comprar.
-          </p>
-        )}
+        <p className="muted small-text">
+          Os ingressos ficam na conta {user.email}. Para usar outra, <Link href="/sair"><u>saia desta</u></Link>.
+        </p>
         <ActionForm action={createOrder.bind(null, event.id)}>
           <div className="form-grid">
-            <label className="full">Nome completo<input name="name" required defaultValue={customer?.name} autoComplete="name" /></label>
+            <label className="full">Nome completo<input name="name" required defaultValue={user.name} autoComplete="name" /></label>
             <label>CPF<input name="cpf" required inputMode="numeric" /></label>
-            <label>WhatsApp com DDD<input name="phone" required type="tel" autoComplete="tel" /></label>
-            <label className="full">E-mail<input name="email" required type="email" defaultValue={customer?.email} autoComplete="email" /></label>
+            <label>Data de nascimento<input name="birthDate" required type="date" min="1900-01-01" autoComplete="bday" /></label>
+            <label className="full">WhatsApp com DDD<input name="phone" required type="tel" autoComplete="tel" /></label>
+            <label className="full">E-mail<input name="email" required type="email" defaultValue={user.email} autoComplete="email" /></label>
           </div>
+          <TicketHolders tickets={tickets} />
           {selection
             .filter((s) => s.quantity > 0)
             .map((s) => (

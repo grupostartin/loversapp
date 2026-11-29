@@ -302,7 +302,7 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
         <div className={`door-result ${result.result}`} role="status">
           <strong>{result.result === "OK" ? "LIBERADO" : result.result === "DUPLICATE" ? "JÁ UTILIZADO" : "NEGADO"}</strong>
           {result.name && <div style={{ fontSize: "1.2rem" }}>{result.name}</div>}
-          {result.detail && <div>{result.detail}</div>}
+          {result.detail && <div style={{ whiteSpace: "pre-line" }}>{result.detail}</div>}
           <div>{result.message}</div>
           {result.offline && <div className="small-text">(conferido offline)</div>}
           <button className="btn secondary small" style={{ marginTop: 10 }} onClick={() => setResult(null)}>OK</button>

@@ -1,8 +1,7 @@
 import { currentUser } from "@/lib/auth";
-import { qrContent, qrHash } from "@/lib/checkin";
+import { qrContent, qrHash, ticketDetail } from "@/lib/checkin";
 import { db } from "@/lib/db";
 import type { DoorManifest } from "@/lib/door";
-import { CATEGORY_LABEL } from "@/lib/format";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await currentUser();
@@ -11,7 +10,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const event = await db.event.findUnique({
     where: { id: (await params).id },
     include: {
-      tickets: { include: { sector: true } },
+      tickets: { include: { sector: true, order: { select: { buyerName: true } } } },
       listEntries: {
         include: { promoter: { include: { user: { select: { name: true } } } } },
         orderBy: { searchName: "asc" },
@@ -32,7 +31,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       id: t.id,
       hash: qrHash(qrContent(t.code)),
       name: t.holderName,
-      detail: `${t.sector.name} · ${CATEGORY_LABEL[t.category]}${t.isTest ? " · TESTE" : ""}`,
+      detail: ticketDetail(t),
       cancelled: t.status !== "VALID",
       checkedInAt: t.checkedInAt?.toISOString() ?? null,
     })),

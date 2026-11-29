@@ -4,6 +4,7 @@ import { CATEGORY_LABEL, dateTime } from "@/lib/format";
 
 export async function TicketCard({
   ticket,
+  buyerName,
   eventTitle,
   eventDate,
 }: {
@@ -15,7 +16,10 @@ export async function TicketCard({
     checkedInAt: Date | null;
     isTest: boolean;
     sector: { name: string };
+    holderBirthDate: Date | null;
+    holderCpf: string | null;
   };
+  buyerName?: string;
   eventTitle: string;
   eventDate: Date;
 }) {
@@ -28,6 +32,12 @@ export async function TicketCard({
         <strong>{ticket.holderName}</strong>
         <br />
         {ticket.sector.name} · {CATEGORY_LABEL[ticket.category]}
+        {ticket.holderBirthDate && !ticket.holderCpf && buyerName && (
+          <>
+            <br />
+            <span className="muted small-text">Comprado por {buyerName}</span>
+          </>
+        )}
       </p>
       {ticket.isTest && <span className="badge warn">Ingresso de teste</span>}
       {ticket.status === "CANCELLED" ? (

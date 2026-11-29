@@ -32,6 +32,11 @@ export function dateTime(date: Date | string): string {
   }).format(new Date(date));
 }
 
+/** Data de nascimento (coluna DATE, meia-noite UTC): não pode passar pelo fuso de Brasília. */
+export function birthDay(date: Date): string {
+  return new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" }).format(date);
+}
+
 export function longDate(date: Date): string {
   return new Intl.DateTimeFormat("pt-BR", {
     timeZone: TIME_ZONE,

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
 import { db } from "@/lib/db";
-import { CATEGORY_LABEL, dateTime, money, ORDER_STATUS_LABEL, phone } from "@/lib/format";
+import { birthDay, CATEGORY_LABEL, dateTime, money, ORDER_STATUS_LABEL, phone } from "@/lib/format";
 import { cancelOrderAction } from "../actions";
 
 const PAGE = 100;
@@ -26,6 +26,7 @@ export async function SoldTab({ eventId, query }: { eventId: string; query: stri
       where,
       include: {
         items: { include: { lot: { include: { sector: true } } } },
+        tickets: { select: { id: true, holderName: true, holderBirthDate: true } },
         promoter: { include: { user: { select: { name: true } } } },
       },
       orderBy: { createdAt: "desc" },
@@ -74,6 +75,16 @@ export async function SoldTab({ eventId, query }: { eventId: string; query: stri
               <p className="buyer-items">
                 {order.items.map((item) => `${item.quantity}x ${item.lot.sector.name} · ${item.lot.name} (${CATEGORY_LABEL[item.category]})`).join(", ")}
               </p>
+              {order.tickets.some((t) => t.holderBirthDate) && (
+                <ul className="buyer-people">
+                  {order.tickets.map((t) => (
+                    <li key={t.id}>
+                      {t.holderName}
+                      {t.holderBirthDate && ` · nasc. ${birthDay(t.holderBirthDate)}`}
+                    </li>
+                  ))}
+                </ul>
+              )}
               <div className="buyer-bottom">
                 <b>{money(order.totalCents)}</b>
                 <div className="row">

@@ -76,6 +76,7 @@ model User {
   createdAt    DateTime  @default(now())
   promoter     Promoter?
   sessions     Session[]
+  resets       PasswordReset[]
   orders       Order[]
 }
 
@@ -84,6 +85,16 @@ model Session {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
+}
+
+model PasswordReset {
+  tokenHash String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }
 
 model Promoter {
@@ -233,6 +244,8 @@ model OrderItem {
   category       TicketCategory
   quantity       Int
   unitPriceCents Int
+  // Um item por ingresso: { name, birthDate, cpf? }. O cpf só vai no ingresso de quem compra.
+  holders        Json           @default("[]")
 }
 
 model Ticket {
@@ -248,6 +261,8 @@ model Ticket {
   order       Order?         @relation(fields: [orderId], references: [id])
   category    TicketCategory
   holderName  String
+  holderBirthDate DateTime? @db.Date
+  holderCpf       String? // só no ingresso do próprio comprador
   status      TicketStatus   @default(VALID)
   isTest      Boolean        @default(false)
   checkedInAt DateTime?

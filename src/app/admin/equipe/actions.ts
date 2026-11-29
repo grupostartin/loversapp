@@ -3,10 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { phone } from "@/lib/format";
 import { field, handle, required, type FormState } from "@/lib/forms";
 import { UserError } from "@/lib/orders";
 import { hashPassword } from "@/lib/password";
-import { slugify } from "@/lib/rules";
+import { createReset } from "@/lib/password-reset";
+import { maskCpf, slugify } from "@/lib/rules";
+import { appUrl } from "@/lib/url";
 
 const STAFF = ["ADMIN", "PROMOTER", "DOOR"] as const;
 
@@ -69,4 +72,47 @@ export async function memberCommand(userId: string, _state: FormState, data: For
     }
     revalidatePath("/admin/equipe");
   });
+}
+
+export type ResetState = {
+  error?: string;
+  result?: {
+    name: string;
+    email: string;
+    link: string;
+    /** Dados da última compra, para o suporte conferir quem está pedindo. */
+    buyer: { cpf: string; phoneLabel: string; send: string } | null;
+  };
+};
+
+/** Suporte: gera o link de nova senha de um cliente que esqueceu a dele. */
+export async function createCustomerReset(_state: ResetState, data: FormData): Promise<ResetState> {
+  await requireRole("ADMIN");
+  const email = field(data, "email", 160).toLowerCase();
+  const user = await db.user.findUnique({
+    where: { email },
+    include: { orders: { orderBy: { createdAt: "desc" }, take: 1 } },
+  });
+  if (!user) return { error: "Nenhuma conta com este e-mail." };
+  if (user.role !== "CUSTOMER") return { error: "Conta da equipe: use Gerenciar e depois Trocar senha." };
+  if (!user.active) return { error: "Esta conta está desativada." };
+
+  const link = `${await appUrl()}/nova-senha/${await createReset(user.id)}`;
+  const order = user.orders[0];
+  const message = `Olá! Para criar sua nova senha no LoversApp, abra este link (vale uma vez): ${link}`;
+  return {
+    result: {
+      name: user.name,
+      email: user.email,
+      link,
+      buyer: order
+        ? {
+            cpf: maskCpf(order.buyerCpf),
+            phoneLabel: phone(order.buyerPhone),
+            // O telefone pode ter sido digitado já com o 55 do Brasil.
+            send: `https://wa.me/${order.buyerPhone.length > 11 ? "" : "55"}${order.buyerPhone}?text=${encodeURIComponent(message)}`,
+          }
+        : null,
+    },
+  };
 }

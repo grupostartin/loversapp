@@ -2,15 +2,18 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
 import { TicketCard } from "@/components/TicketCard";
+import { requireAccount } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { CATEGORY_LABEL, money, ORDER_STATUS_LABEL } from "@/lib/format";
 import { testMode } from "@/lib/orders";
+import { canSeeOrder } from "@/lib/rules";
 import { couponAction, payAction } from "./actions";
 
 export const metadata: Metadata = { title: "Seu pedido", robots: { index: false } };
 
 export default async function OrderPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
+  const user = await requireAccount(`/pedido/${code}`);
   const order = await db.order.findUnique({
     where: { code },
     include: {
@@ -20,7 +23,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
       tickets: { include: { sector: true }, orderBy: { createdAt: "asc" } },
     },
   });
-  if (!order) notFound();
+  if (!order || !canSeeOrder(user, order)) notFound();
 
   return (
     <div className="container medium">
@@ -89,10 +92,10 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
 
       {order.tickets.length > 0 && (
         <>
-          <p className="alert success">Guarde o endereço desta página para abrir seus ingressos.</p>
+          <p className="alert success">Seus ingressos ficam em &quot;Meus ingressos&quot;, na sua conta.</p>
           <div className="stack" style={{ marginTop: 16 }}>
             {order.tickets.map((ticket) => (
-              <TicketCard key={ticket.id} ticket={ticket} eventTitle={order.event.title} eventDate={order.event.startsAt} />
+              <TicketCard key={ticket.id} ticket={ticket} buyerName={order.buyerName} eventTitle={order.event.title} eventDate={order.event.startsAt} />
             ))}
           </div>
         </>

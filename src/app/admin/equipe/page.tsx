@@ -3,8 +3,10 @@ import { CopyLink } from "@/components/CopyButton";
 import { Modal } from "@/components/Modal";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { RESET_MINUTES } from "@/lib/password-reset";
 import { appUrl } from "@/lib/url";
 import { createMember, memberCommand } from "./actions";
+import { CustomerReset } from "./CustomerReset";
 
 const ROLE_LABEL = { ADMIN: "Administrador", PROMOTER: "Promotor", DOOR: "Portaria", CUSTOMER: "Cliente" };
 
@@ -20,6 +22,9 @@ export default async function Team() {
     <>
       <div className="toolbar">
         <h1>Equipe</h1>
+        <Modal label="Senha de cliente" title="Link de nova senha" className="btn secondary">
+          <CustomerReset minutes={RESET_MINUTES} />
+        </Modal>
         <Modal label="+ Cadastrar pessoa" title="Cadastrar pessoa">
         <ActionForm action={createMember} resetOnSuccess>
           <div className="form-grid">

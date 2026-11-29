@@ -46,6 +46,13 @@ export function homeFor(role: Role): string {
   return { ADMIN: "/admin", PROMOTER: "/promotor", DOOR: "/portaria", CUSTOMER: "/meus-ingressos" }[role];
 }
 
+/** Exige conta (qualquer perfil) e volta para `next` depois de entrar ou criar a conta. */
+export async function requireAccount(next: string, page: "/entrar" | "/cadastro" = "/entrar") {
+  const user = await currentUser();
+  if (!user) redirect(`${page}?next=${encodeURIComponent(next)}`);
+  return user;
+}
+
 /** Use no início de TODA página e server action restrita. */
 export async function requireRole(...roles: Role[]) {
   const user = await currentUser();

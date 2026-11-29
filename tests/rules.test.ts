@@ -3,6 +3,12 @@ import { test } from "node:test";
 import { fromLocalInput, parseMoney, toLocalInput } from "../src/lib/format";
 import {
   activeLot,
+  ageOn,
+  buildHolders,
+  canSeeOrder,
+  safeNext,
+  maskCpf,
+  parseBirthDate,
   couponProblem,
   discountCents,
   isValidCpf,
@@ -97,4 +103,60 @@ test("lote com início futuro fica programado e nenhum lote posterior passa na f
   assert.equal(activeLot([first, second], "QUANTITY_OR_DATE", now), null);
   assert.equal(lotStatus(first, [first, second], "QUANTITY_OR_DATE", now), "SCHEDULED");
   assert.equal(activeLot([first, second], "QUANTITY_OR_DATE", new Date("2026-11-29T00:00:00Z")), first);
+});
+
+test("data de nascimento recusa data inexistente, futura ou antiga demais", () => {
+  assert.ok(parseBirthDate("2000-02-29", now));
+  for (const bad of ["", "29/02/2000", "2001-02-29", "2026-12-02", "1899-12-31"]) {
+    assert.equal(parseBirthDate(bad, now), null, bad);
+  }
+});
+
+test("idade muda no dia do aniversário, no horário de Brasília", () => {
+  const birth = new Date("2008-12-01T00:00:00Z");
+  assert.equal(ageOn(birth, new Date("2026-12-01T02:00:00Z")), 17); // ainda 30/11 em Brasília
+  assert.equal(ageOn(birth, now), 18);
+});
+
+test("CPF aparece mascarado", () => {
+  assert.equal(maskCpf("52998224725"), "***.982.247-**");
+});
+
+const buyer = { name: "Pedro", cpf: "52998224725", birthDate: "1995-05-10" };
+const form = (fields: Record<string, string>) => (key: string) => fields[key] ?? "";
+
+test("quem compra um ingresso só informa os próprios dados", () => {
+  assert.deepEqual(buildHolders([{ priceId: "a", quantity: 1 }], buyer, "", form({}), now), {
+    holders: { a: [buyer] },
+  });
+});
+
+test("acompanhante informa nome e nascimento, sem CPF, e o comprador escolhe o ingresso dele", () => {
+  const slots = [{ priceId: "f", quantity: 1 }, { priceId: "m", quantity: 1 }];
+  const fields = { p_f_0_name: " Ana ", p_f_0_birth: "1998-03-12" };
+  assert.deepEqual(buildHolders(slots, buyer, "m_0", form(fields), now), {
+    holders: { f: [{ name: "Ana", birthDate: "1998-03-12" }], m: [buyer] },
+  });
+});
+
+test("falta de nome ou nascimento de acompanhante é recusada", () => {
+  const slots = [{ priceId: "a", quantity: 2 }];
+  assert.ok("error" in buildHolders(slots, buyer, "a_0", form({ p_a_1_birth: "1998-03-12" }), now));
+  assert.ok("error" in buildHolders(slots, buyer, "a_0", form({ p_a_1_name: "Ana" }), now));
+  assert.ok("error" in buildHolders(slots, buyer, "outro_0", form({}), now));
+  assert.ok("error" in buildHolders(slots, { ...buyer, birthDate: "" }, "a_0", form({}), now));
+});
+
+test("depois do login só volta para um caminho do próprio site", () => {
+  assert.equal(safeNext("/checkout/festa?q_a=2"), "/checkout/festa?q_a=2");
+  for (const bad of [undefined, "", "https://outro.com", "//outro.com", "/\\outro.com", "/..//outro.com", "/\t/outro.com"]) {
+    assert.equal(safeNext(bad), null, String(bad));
+  }
+});
+
+test("pedido só aparece para o dono da conta ou o administrador", () => {
+  assert.ok(canSeeOrder({ id: "1", role: "CUSTOMER" }, { userId: "1" }));
+  assert.ok(canSeeOrder({ id: "9", role: "ADMIN" }, { userId: null }));
+  assert.ok(!canSeeOrder({ id: "2", role: "CUSTOMER" }, { userId: "1" }));
+  assert.ok(!canSeeOrder({ id: "2", role: "PROMOTER" }, { userId: null }));
 });

@@ -7,6 +7,7 @@ import { field, handle, required, type FormState } from "@/lib/forms";
 import { UserError } from "@/lib/orders";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { tooMany } from "@/lib/rate-limit";
+import { safeNext } from "@/lib/rules";
 
 export async function login(_state: FormState, data: FormData): Promise<FormState> {
   return handle(async () => {
@@ -16,7 +17,7 @@ export async function login(_state: FormState, data: FormData): Promise<FormStat
     const valid = user?.active && (await verifyPassword(String(data.get("password") ?? ""), user.passwordHash));
     if (!user || !valid) throw new UserError("E-mail ou senha incorretos.");
     await createSession(user.id);
-    redirect(homeFor(user.role));
+    redirect(safeNext(field(data, "next", 1000)) ?? homeFor(user.role));
   });
 }
 
@@ -30,7 +31,7 @@ export async function register(_state: FormState, data: FormData): Promise<FormS
     if (await db.user.findUnique({ where: { email } })) throw new UserError("Já existe uma conta com este e-mail.");
     const user = await db.user.create({ data: { name, email, passwordHash: await hashPassword(password) } });
     await createSession(user.id);
-    redirect("/meus-ingressos");
+    redirect(safeNext(field(data, "next", 1000)) ?? "/meus-ingressos");
   });
 }
 

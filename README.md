@@ -27,7 +27,7 @@ Conferências: `npm test`, `npm run typecheck` e `npm run build`.
 | Endereço | Quem usa |
 | --- | --- |
 | `/` | Site público |
-| `/meus-ingressos` | Cliente |
+| `/meus-ingressos` | Cliente (exige conta) |
 | `/p/nome` | Link único do promotor (`?evento=slug` abre direto um evento) |
 | `/admin` | Administrador |
 | `/promotor` | Promotor |
@@ -67,6 +67,9 @@ Ingressos de teste aparecem marcados como **TESTE** na portaria e também são a
 - **Lista:** entrada grátis até o horário limite. Depois, vale o preço de portaria menos o desconto, e a cobrança entra no caixa.
 - **Promotor:** sem comissão. A venda é atribuída por 30 dias a quem abriu o link, no mesmo aparelho (vale o último link aberto).
 - **Cortesia:** não desconta do estoque do lote.
+- **Conta obrigatória:** para comprar e para ver pedidos e ingressos comprados (só o dono da conta ou o admin). A cortesia, que não tem conta, abre pelo link enviado pelo admin.
+- **Senha esquecida:** o cliente fala com o suporte no WhatsApp (número em `src/lib/support.ts`). No painel, em Equipe > **Senha de cliente**, o admin gera um link que vale 60 minutos e uma única vez. Antes de enviar, confira a identidade: mande para o WhatsApp usado na compra. Trocar a senha encerra as sessões antigas.
+- **Participantes:** o comprador informa nome, CPF e data de nascimento; cada acompanhante, só nome e data de nascimento. Cada ingresso tem um QR Code próprio. A portaria mostra nascimento, idade e o CPF mascarado do comprador ou quem comprou. Não há idade mínima. Cortesias continuam só com o nome.
 - **Cancelamento:** invalida os ingressos e lança o estorno no caixa. A devolução do dinheiro é feita por fora.
 - Horários seguem o de Brasília.
 

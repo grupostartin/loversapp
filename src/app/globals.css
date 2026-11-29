@@ -52,6 +52,11 @@ input[type="checkbox"] { width: auto; margin: 0 8px 0 0; accent-color: var(--bra
 label.check { display: flex; align-items: center; color: var(--text); }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; align-items: end; }
 .form-grid .full { grid-column: 1 / -1; }
+.holders { margin-top: 20px; display: grid; gap: 12px; }
+.holders h3 { margin: 0; }
+.holders p { margin: 0; }
+.holder { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.buyer-people { margin: 0; padding-left: 18px; font-size: .8rem; }
 .stack > * + * { margin-top: 14px; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .row.between { justify-content: space-between; }

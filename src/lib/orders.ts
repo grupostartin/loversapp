@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { TicketCategory } from "@/generated/prisma/client";
 import { db } from "./db";
-import { activeLot, couponProblem, discountCents } from "./rules";
+import { activeLot, couponProblem, discountCents, type Holder } from "./rules";
 
 export const MAX_TICKETS_PER_ORDER = 10;
 export const testMode = () => process.env.PAYMENT_MODE === "test";
@@ -34,6 +34,7 @@ export async function resolveSelection(eventId: string, selection: Selection[]) 
         throw new UserError(`Restam só ${lot.quantity - lot.sold} ingressos em ${sector.name} - ${lot.name}.`);
       }
       return {
+        priceId,
         lotId: lot.id,
         category: price.category as TicketCategory,
         quantity,
@@ -100,15 +101,19 @@ export async function confirmPayment(orderId: string, method: string, isTest: bo
         WHERE "id" = ${item.lotId} AND "sold" + ${item.quantity} <= "quantity" AND "closed" = false`;
       if (updated !== 1) throw new UserError("Ingressos esgotados neste lote. Faça um novo pedido.");
 
+      // Pedidos antigos não têm participantes: o ingresso sai no nome do comprador.
+      const holders = item.holders as unknown as Holder[];
       await tx.ticket.createMany({
-        data: Array.from({ length: item.quantity }, () => ({
+        data: Array.from({ length: item.quantity }, (_, n) => ({
           code: newCode(),
           eventId: order.eventId,
           sectorId: item.lot.sectorId,
           lotId: item.lotId,
           orderId: order.id,
           category: item.category,
-          holderName: order.buyerName,
+          holderName: holders[n]?.name ?? order.buyerName,
+          holderBirthDate: holders[n] ? new Date(`${holders[n].birthDate}T00:00:00Z`) : null,
+          holderCpf: holders[n]?.cpf ?? null,
           isTest,
         })),
       });

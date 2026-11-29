@@ -1,12 +1,32 @@
 // Check-in usado tanto na leitura online quanto na sincronização do que foi lido offline.
 import { createHash } from "node:crypto";
 import { db } from "./db";
-import { CATEGORY_LABEL, dateTime, money } from "./format";
-import { listAmountDue } from "./rules";
+import { birthDay, CATEGORY_LABEL, dateTime, money } from "./format";
+import { ageOn, listAmountDue, maskCpf } from "./rules";
 
 export const QR_PREFIX = "LA1:";
 export const qrContent = (code: string) => `${QR_PREFIX}${code}`;
 export const qrHash = (content: string) => createHash("sha256").update(content).digest("hex");
+
+/** Texto que a portaria mostra para conferir a pessoa com o documento. */
+export function ticketDetail(ticket: {
+  sector: { name: string };
+  category: keyof typeof CATEGORY_LABEL;
+  isTest: boolean;
+  holderBirthDate: Date | null;
+  holderCpf: string | null;
+  order: { buyerName: string } | null;
+}) {
+  const lines = [`${ticket.sector.name} · ${CATEGORY_LABEL[ticket.category]}${ticket.isTest ? " · TESTE" : ""}`];
+  if (ticket.holderBirthDate) {
+    const born = `Nasc. ${birthDay(ticket.holderBirthDate)} (${ageOn(ticket.holderBirthDate)} anos)`;
+    const identity = ticket.holderCpf
+      ? `CPF ${maskCpf(ticket.holderCpf)}`
+      : ticket.order && `Comprado por ${ticket.order.buyerName}`;
+    lines.push([born, identity].filter(Boolean).join(" · "));
+  }
+  return lines.join("\n");
+}
 
 export interface CheckInAction {
   clientId: string;
@@ -48,7 +68,7 @@ export async function checkIn(
       const code = action.qr?.startsWith(QR_PREFIX) ? action.qr.slice(QR_PREFIX.length) : undefined;
       const where = code ? { code } : targetId ? { id: targetId } : null;
       const ticket = where
-        ? await tx.ticket.findUnique({ where, include: { sector: true } })
+        ? await tx.ticket.findUnique({ where, include: { sector: true, order: { select: { buyerName: true } } } })
         : null;
       if (!ticket || ticket.eventId !== eventId) {
         outcome = { clientId, result: "INVALID", message: "Ingresso não pertence a este evento." };
@@ -57,7 +77,7 @@ export async function checkIn(
         const info = {
           clientId,
           name: ticket.holderName,
-          detail: `${ticket.sector.name} · ${CATEGORY_LABEL[ticket.category]}${ticket.isTest ? " · TESTE" : ""}`,
+          detail: ticketDetail(ticket),
         };
         if (ticket.status !== "VALID") {
           outcome = { ...info, result: "INVALID", message: "Ingresso cancelado." };

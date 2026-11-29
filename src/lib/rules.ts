@@ -105,6 +105,86 @@ export function isValidCpf(value: string): boolean {
   return digit(9) === Number(cpf[9]) && digit(10) === Number(cpf[10]);
 }
 
+/** "AAAA-MM-DD" -> Date à meia-noite UTC (coluna DATE). Recusa data inexistente, futura ou antes de 1900. */
+export function parseBirthDate(value: string, now = new Date()): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null;
+  return value >= "1900-01-01" && value <= brasiliaDay(now) ? date : null;
+}
+
+/** Dia em Brasília (UTC-3), no formato "AAAA-MM-DD". */
+const brasiliaDay = (at: Date) => new Date(at.getTime() - 3 * 3600_000).toISOString().slice(0, 10);
+
+/** Idade completa no dia `at`. */
+export function ageOn(birth: Date, at = new Date()): number {
+  const born = birth.toISOString().slice(0, 10);
+  const day = brasiliaDay(at);
+  return Number(day.slice(0, 4)) - Number(born.slice(0, 4)) - (day.slice(5) < born.slice(5) ? 1 : 0);
+}
+
+/** Mostra só o miolo do CPF, o bastante para conferir com o documento. */
+export const maskCpf = (cpf: string) => `***.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-**`;
+
+/** Quem vai usar um ingresso. Só o ingresso do próprio comprador leva CPF. */
+export type Holder = { name: string; birthDate: string; cpf?: string };
+
+export type HolderResult = { holders: Record<string, Holder[]> } | { error: string };
+
+/**
+ * Monta os participantes de cada preço escolhido a partir dos campos do formulário.
+ * `mine` ("<priceId>_<n>") indica o ingresso do comprador, que usa os dados dele.
+ */
+export function buildHolders(
+  slots: { priceId: string; quantity: number }[],
+  buyer: { name: string; cpf: string; birthDate: string },
+  mine: string,
+  read: (field: string) => string,
+  now = new Date(),
+): HolderResult {
+  if (!parseBirthDate(buyer.birthDate, now)) return { error: "Informe uma data de nascimento válida." };
+  const keys = slots.flatMap((s) => Array.from({ length: s.quantity }, (_, n) => `${s.priceId}_${n}`));
+  const own = mine || keys[0];
+  if (!keys.includes(own)) return { error: "Escolha qual ingresso é o seu." };
+
+  const holders: Record<string, Holder[]> = {};
+  let position = 0;
+  for (const { priceId, quantity } of slots) {
+    for (let n = 0; n < quantity; n++) {
+      const key = `${priceId}_${n}`;
+      position++;
+      let holder: Holder = { ...buyer };
+      if (key !== own) {
+        const name = read(`p_${key}_name`).trim().slice(0, 120);
+        const birthDate = read(`p_${key}_birth`);
+        if (!name) return { error: `Preencha o nome da pessoa do ingresso ${position}.` };
+        if (!parseBirthDate(birthDate, now)) {
+          return { error: `Informe uma data de nascimento válida no ingresso ${position}.` };
+        }
+        holder = { name, birthDate };
+      }
+      (holders[priceId] ??= []).push(holder);
+    }
+  }
+  return { holders };
+}
+
+/**
+ * Destino depois de entrar ou criar conta. Só aceita caminho do próprio site,
+ * para um link não conseguir mandar a pessoa para fora logo após o login.
+ */
+export function safeNext(value: string | undefined | null): string | null {
+  if (!value?.startsWith("/")) return null;
+  const base = "http://interno.invalid";
+  const url = new URL(value, base);
+  if (url.origin !== base || url.pathname.startsWith("//")) return null;
+  return url.pathname + url.search;
+}
+
+/** Pedido e ingressos comprados: só o dono da conta ou o administrador. */
+export const canSeeOrder = (user: { id: string; role: string }, order: { userId: string | null }) =>
+  user.role === "ADMIN" || order.userId === user.id;
+
 export function slugify(value: string): string {
   return searchableName(value)
     .replace(/[^a-z0-9]+/g, "-")
