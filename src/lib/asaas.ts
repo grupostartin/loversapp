@@ -1,18 +1,41 @@
-// Pix pelo Asaas. Por enquanto só o ambiente de testes (sandbox): a produção entra junto com a virada
-// para o ar, e até lá uma chave de produção é ignorada de propósito.
+// Pix pelo Asaas, no ambiente de testes (sandbox) e na produção. Cada ambiente só aceita a chave dele,
+// reconhecida pelo começo: uma chave trocada de lugar fica sem efeito, em vez de cobrar sem querer.
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { ChargeRef, ChargeState, PaymentProvider } from "./payment-providers";
 import { brasiliaDay, onlyDigits } from "./rules";
 
-const SANDBOX_URL = "https://api-sandbox.asaas.com/v3";
-const SANDBOX_PREFIX = "$aact_hmlg_";
-
-/** A chave começa com `$`, que no `.env` precisa de uma barra na frente; quem não a remove é limpo aqui. */
-function sandboxKey(): string {
-  const key = (process.env.ASAAS_API_KEY ?? "").trim().replace(/^\\/, "");
-  return key.startsWith(SANDBOX_PREFIX) ? key : "";
+interface Environment {
+  label: string;
+  url: string;
+  prefix: string;
 }
 
-export const asaasSandboxReady = () => sandboxKey() !== "";
+const SANDBOX: Environment = { label: "sandbox", url: "https://api-sandbox.asaas.com/v3", prefix: "$aact_hmlg_" };
+const PRODUCTION: Environment = { label: "produção", url: "https://api.asaas.com/v3", prefix: "$aact_prod_" };
+
+/** A chave começa com `$`, que no `.env` precisa de uma barra na frente; quem não a remove é limpo aqui. */
+function keyOf(environment: Environment): string {
+  const key = (process.env.ASAAS_API_KEY ?? "").trim().replace(/^\\/, "");
+  return key.startsWith(environment.prefix) ? key : "";
+}
+
+export const asaasSandboxReady = () => keyOf(SANDBOX) !== "";
+export const asaasLiveReady = () => keyOf(PRODUCTION) !== "";
+
+/** O Asaas exige um token de 32 caracteres ou mais para os avisos (webhooks). */
+function webhookToken() {
+  const token = (process.env.ASAAS_WEBHOOK_TOKEN ?? "").trim();
+  return token.length >= 32 ? token : "";
+}
+
+export const asaasWebhookReady = () => webhookToken() !== "";
+
+/** Confere o segredo que o Asaas manda no cabeçalho `asaas-access-token`. Sem token configurado, recusa tudo. */
+export function asaasWebhookAuthorized(received: string | null) {
+  const expected = webhookToken();
+  const digest = (text: string) => createHash("sha256").update(text).digest();
+  return expected !== "" && received !== null && timingSafeEqual(digest(received), digest(expected));
+}
 
 export class AsaasError extends Error {
   constructor(
@@ -23,22 +46,26 @@ export class AsaasError extends Error {
   }
 }
 
-async function asaas<T>(method: "GET" | "POST" | "DELETE", path: string, body?: object): Promise<T> {
-  const key = sandboxKey();
-  if (!key) throw new Error("Chave de sandbox do Asaas não configurada.");
-  const response = await fetch(`${SANDBOX_URL}${path}`, {
-    method,
-    headers: { access_token: key, "User-Agent": "ingressos-web", ...(body ? { "Content-Type": "application/json" } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-    cache: "no-store",
-    signal: AbortSignal.timeout(15_000),
-  });
-  const answer = (await response.json().catch(() => null)) as { errors?: { description?: string }[] } | null;
-  if (!response.ok || !answer) {
-    const reason = answer?.errors?.map((error) => error.description).filter(Boolean).join(" ");
-    throw new AsaasError(response.status, `Asaas: ${reason || `erro ${response.status}`}`);
-  }
-  return answer as T;
+type Call = <T>(method: "GET" | "POST" | "DELETE", path: string, body?: object) => Promise<T>;
+
+function client(environment: Environment): Call {
+  return async <T>(method: "GET" | "POST" | "DELETE", path: string, body?: object) => {
+    const key = keyOf(environment);
+    if (!key) throw new Error(`Chave de ${environment.label} do Asaas não configurada.`);
+    const response = await fetch(`${environment.url}${path}`, {
+      method,
+      headers: { access_token: key, "User-Agent": "ingressos-web", ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+    const answer = (await response.json().catch(() => null)) as { errors?: { description?: string }[] } | null;
+    if (!response.ok || !answer) {
+      const reason = answer?.errors?.map((error) => error.description).filter(Boolean).join(" ");
+      throw new AsaasError(response.status, `Asaas: ${reason || `erro ${response.status}`}`);
+    }
+    return answer as T;
+  };
 }
 
 interface AsaasPayment {
@@ -53,7 +80,7 @@ interface AsaasPayment {
 
 const cents = (value: number) => Math.round(value * 100);
 
-async function find(charge: ChargeRef) {
+async function find(asaas: Call, charge: ChargeRef) {
   if (!charge.externalId) throw new Error("Cobrança sem identificação no Asaas.");
   const payment = await asaas<AsaasPayment>("GET", `/payments/${encodeURIComponent(charge.externalId)}`);
   if (payment.externalReference !== charge.reference) throw new Error("A cobrança do Asaas é de outro pedido.");
@@ -80,7 +107,7 @@ function stateOf(payment: AsaasPayment): ChargeState {
 }
 
 /** O Asaas exige um cliente em toda cobrança. Vão só o nome e o CPF, sem avisos por e-mail ou SMS. */
-async function customerId(buyer: { name: string; cpf: string }) {
+async function customerId(asaas: Call, buyer: { name: string; cpf: string }) {
   const cpfCnpj = onlyDigits(buyer.cpf);
   const found = await asaas<{ data: { id: string; deleted?: boolean }[] }>("GET", `/customers?cpfCnpj=${cpfCnpj}`);
   const existing = found.data.find((customer) => !customer.deleted);
@@ -88,59 +115,68 @@ async function customerId(buyer: { name: string; cpf: string }) {
   return (await asaas<{ id: string }>("POST", "/customers", { name: buyer.name, cpfCnpj, notificationDisabled: true })).id;
 }
 
-const remove = (id: string) => asaas("DELETE", `/payments/${encodeURIComponent(id)}`);
+function pixProvider(name: string, environment: Environment, ready: () => boolean): PaymentProvider {
+  const asaas = client(environment);
+  const remove = (id: string) => asaas("DELETE", `/payments/${encodeURIComponent(id)}`);
+  const provider: PaymentProvider = {
+    name,
+    method: "PIX",
+    isTest: environment === SANDBOX,
+    addsOwnFee: false,
+    ready,
 
-export const asaasPix: PaymentProvider = {
-  name: "asaas-pix",
-  method: "PIX",
-  isTest: true, // só existe o sandbox
-  addsOwnFee: false,
-
-  async create({ reference, amountCents, description, expiresAt, buyer }) {
-    const payment = await asaas<AsaasPayment>("POST", "/payments", {
-      customer: await customerId(buyer),
-      billingType: "PIX",
-      value: amountCents / 100,
-      dueDate: brasiliaDay(expiresAt),
-      externalReference: reference,
-      description: description.slice(0, 500),
-    });
-    try {
-      const qr = await asaas<{ payload: string }>("GET", `/payments/${payment.id}/pixQrCode`);
-      return { externalId: payment.id, pixPayload: qr.payload };
-    } catch (error) {
-      await remove(payment.id).catch(() => {}); // sem QR Code o comprador não tem como pagar
-      throw error;
-    }
-  },
-
-  check: async (charge) => stateOf(await find(charge)),
-
-  async refund(charge) {
-    let payment = await find(charge);
-    // Pergunta antes de pedir: repetir um estorno já pedido devolveria o dinheiro duas vezes.
-    if (!isRefunded(payment) && !isRefunding(payment)) {
+    async create({ reference, amountCents, description, expiresAt, buyer }) {
+      const payment = await asaas<AsaasPayment>("POST", "/payments", {
+        customer: await customerId(asaas, buyer),
+        billingType: "PIX",
+        value: amountCents / 100,
+        dueDate: brasiliaDay(expiresAt),
+        externalReference: reference,
+        description: description.slice(0, 500),
+      });
       try {
-        payment = await asaas<AsaasPayment>("POST", `/payments/${payment.id}/refund`, { description: "Estorno de ingresso" });
+        const qr = await asaas<{ payload: string }>("GET", `/payments/${payment.id}/pixQrCode`);
+        return { externalId: payment.id, pixPayload: qr.payload };
       } catch (error) {
-        // Logo depois do pagamento o Asaas recusa por alguns segundos.
-        if (error instanceof AsaasError && error.status === 400 && /tente novamente/i.test(error.message)) return "LATER";
+        await remove(payment.id).catch(() => {}); // sem QR Code o comprador não tem como pagar
         throw error;
       }
-    }
-    return isRefunded(payment) ? "DONE" : "PROCESSING";
-  },
+    },
 
-  async close(charge) {
-    const payment = await find(charge);
-    if (payment.deleted) return true;
-    if (payment.status !== "PENDING" && payment.status !== "OVERDUE") return false;
-    await remove(payment.id);
-    return true;
-  },
+    check: async (charge) => stateOf(await find(asaas, charge)),
 
-  async simulate(charge) {
-    const payment = await find(charge);
-    await asaas("POST", `/sandbox/payment/${payment.id}/confirm`);
-  },
-};
+    async refund(charge) {
+      let payment = await find(asaas, charge);
+      // Pergunta antes de pedir: repetir um estorno já pedido devolveria o dinheiro duas vezes.
+      if (!isRefunded(payment) && !isRefunding(payment)) {
+        try {
+          payment = await asaas<AsaasPayment>("POST", `/payments/${payment.id}/refund`, { description: "Estorno de ingresso" });
+        } catch (error) {
+          // Logo depois do pagamento o Asaas recusa por alguns segundos.
+          if (error instanceof AsaasError && error.status === 400 && /tente novamente/i.test(error.message)) return "LATER";
+          throw error;
+        }
+      }
+      return isRefunded(payment) ? "DONE" : "PROCESSING";
+    },
+
+    async close(charge) {
+      const payment = await find(asaas, charge);
+      if (payment.deleted) return true;
+      if (payment.status !== "PENDING" && payment.status !== "OVERDUE") return false;
+      await remove(payment.id);
+      return true;
+    },
+  };
+  // Fazer de conta que o comprador pagou é coisa que o Asaas só oferece no sandbox.
+  if (environment === SANDBOX) {
+    provider.simulate = async (charge) => {
+      const payment = await find(asaas, charge);
+      await asaas("POST", `/sandbox/payment/${payment.id}/confirm`);
+    };
+  }
+  return provider;
+}
+
+export const asaasPix = pixProvider("asaas-pix", SANDBOX, asaasSandboxReady);
+export const asaasPixLive = pixProvider("asaas-pix-producao", PRODUCTION, asaasLiveReady);

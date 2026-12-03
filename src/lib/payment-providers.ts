@@ -1,7 +1,7 @@
 // O que cada provedor de pagamento precisa saber fazer. O resto do site só conversa com esta interface,
 // para trocar de provedor sem mexer em pedido, estoque ou tela.
-import { asaasPix, asaasSandboxReady } from "./asaas";
-import { testMode } from "./orders";
+import { asaasLiveReady, asaasPix, asaasPixLive, asaasSandboxReady } from "./asaas";
+import { liveMode, testMode } from "./orders";
 
 export type Method = "PIX" | "CARD";
 
@@ -44,6 +44,8 @@ export interface PaymentProvider {
   isTest: boolean;
   /** O provedor soma a própria taxa na página dele: o site cobra só o preço, sem somar nada. */
   addsOwnFee: boolean;
+  /** Ausente: sempre disponível. `false` quando falta a chave: as cobranças dele ficam paradas, sem consulta. */
+  ready?(): boolean;
   create(request: ChargeRequest): Promise<Charge>;
   /** Pergunta ao provedor a situação da cobrança. É a única fonte aceita para liberar ingresso. */
   check(charge: ChargeRef): Promise<ChargeState>;
@@ -143,19 +145,22 @@ const simulatedCard: PaymentProvider = {
 
 // ---------------------------------------------------------------- Escolha
 
-const ALL: PaymentProvider[] = [asaasPix, simulatedPix, simulatedCard];
+const ALL: PaymentProvider[] = [asaasPixLive, asaasPix, simulatedPix, simulatedCard];
+const usable = () => ALL.filter((provider) => provider.ready?.() ?? true);
 
 /** Provedores cujas cobranças sem uso o site consegue encerrar. */
-export const closingProviders = () => ALL.filter((provider) => provider.close).map((provider) => provider.name);
+export const closingProviders = () => usable().filter((provider) => provider.close).map((provider) => provider.name);
 
 /** Provedores que devolvem o dinheiro por sistema. */
-export const refundingProviders = () => ALL.filter((provider) => provider.refund).map((provider) => provider.name);
+export const refundingProviders = () => usable().filter((provider) => provider.refund).map((provider) => provider.name);
 
-export const providerNamed = (name: string) => ALL.find((provider) => provider.name === name) ?? null;
+/** Quem cuida de uma cobrança já criada. Vale com o pagamento desligado, para confirmar e devolver. */
+export const providerNamed = (name: string) => usable().find((provider) => provider.name === name) ?? null;
 
 /** Provedor que recebe novas cobranças desta forma de pagamento, ou null se ela está desligada. */
 export function providerFor(method: Method): PaymentProvider | null {
-  // Por enquanto só há teste. A produção do Asaas e a InfinitePay (cartão) entram aqui.
+  // No ar, com dinheiro de verdade, só o Pix: o cartão (InfinitePay) ainda não entrou.
+  if (liveMode()) return method === "PIX" && asaasLiveReady() ? asaasPixLive : null;
   if (!testMode()) return null;
   if (method === "CARD") return simulatedCard;
   // Com uma chave de sandbox, o Pix de teste passa pelo Asaas; sem ela, é simulado dentro do site.

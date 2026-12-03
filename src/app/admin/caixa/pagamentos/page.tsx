@@ -4,7 +4,9 @@ import { Affix } from "@/components/Fields";
 import { Modal } from "@/components/Modal";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { asaasWebhookReady } from "@/lib/asaas";
 import { centsToInput, dateTime, money, whatsappLink } from "@/lib/format";
+import { liveMode } from "@/lib/orders";
 import { providerFor, providerNamed } from "@/lib/payment-providers";
 import { feeSettings, METHOD_LABEL } from "@/lib/payments";
 import { withFee } from "@/lib/rules";
@@ -31,7 +33,16 @@ export default async function Payments() {
         <h1>Pagamentos</h1>
         <Link className="btn secondary small" href="/admin/caixa">Voltar ao caixa</Link>
       </div>
-      {!pix && <p className="alert warn">O pagamento online está desligado no site.</p>}
+      {!pix && (
+        <p className="alert warn">
+          O pagamento online está desligado no site.
+          {liveMode() && " O modo de vendas está ligado, mas ASAAS_API_KEY não é uma chave de produção do Asaas."}
+        </p>
+      )}
+      {pix && !pix.isTest && <p className="alert success">Pix no ar pelo Asaas: as cobranças são com dinheiro de verdade.</p>}
+      {pix && !pix.isTest && !asaasWebhookReady() && (
+        <p className="alert warn">Falta o aviso do Asaas (ASAAS_WEBHOOK_TOKEN): a confirmação do Pix pode levar cerca de 1 minuto.</p>
+      )}
       {pix?.isTest && <p className="alert warn">Modo de teste: nenhum dinheiro é cobrado. Pix: {pix.name === "asaas-pix" ? "ambiente de testes do Asaas" : "simulado dentro do site"}. No site publicado, só o administrador vê o pagamento de teste.</p>}
 
       <section className="card">
@@ -47,7 +58,11 @@ export default async function Payments() {
           </div>
           <div className="full">
             <dt>Cartão</dt>
-            <dd>A taxa é somada na própria página do cartão. O site não soma nada, para não cobrar duas vezes.</dd>
+            <dd>
+              {providerFor("CARD")
+                ? "A taxa é somada na própria página do cartão. O site não soma nada, para não cobrar duas vezes."
+                : "Ainda não está disponível no site."}
+            </dd>
           </div>
         </dl>
         <Modal label="Alterar taxa do Pix" title="Taxa do Pix">

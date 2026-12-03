@@ -17,6 +17,8 @@ import {
 
 export const MAX_TICKETS_PER_ORDER = 10;
 export const testMode = () => process.env.PAYMENT_MODE === "test";
+/** Vendas de verdade. Valor diferente de "live" e "test" em `PAYMENT_MODE` não cobra ninguém. */
+export const liveMode = () => process.env.PAYMENT_MODE === "live";
 
 /** Erro com mensagem que pode ser mostrada ao usuário. */
 export class UserError extends Error {}

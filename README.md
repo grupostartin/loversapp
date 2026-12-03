@@ -47,7 +47,7 @@ A página de compra (`/evento/[slug]`) segue sempre esta ordem, em uma coluna: b
 1. Crie um banco **PostgreSQL** e copie a URL interna dele.
 2. Envie o projeto para um repositório Git e crie a aplicação no Coolify (Nixpacks).
 3. Build: `npm run build`. Start: `npm run start:prod` (aplica as migrações, cria o primeiro admin e sobe o site). Porta 3000.
-4. Variáveis: `DATABASE_URL`, `APP_URL` (com `https://`), `PAYMENT_MODE`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
+4. Variáveis: `DATABASE_URL`, `APP_URL` (com `https://`), `PAYMENT_MODE`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` e, para o Pix, `ASAAS_API_KEY` e `ASAAS_WEBHOOK_TOKEN`.
 5. **HTTPS é obrigatório** para a câmera da portaria, o modo offline e a proteção do login.
 6. Ative o backup do banco no Coolify. As imagens também ficam nele.
 
@@ -55,7 +55,7 @@ Use uma única instância do site (o limite de tentativas de login fica em memó
 
 ## Pagamento
 
-Decisão: **Pix pelo Asaas e cartão pela InfinitePay**, com a taxa paga pelo comprador. O Pix do Asaas está ligado só ao ambiente de testes (sandbox); o cartão ainda é simulado.
+Decisão: **Pix pelo Asaas e cartão pela InfinitePay**, com a taxa paga pelo comprador. O Pix do Asaas funciona no ambiente de testes (sandbox) e na produção; o cartão ainda não entrou (só existe simulado, no modo de teste).
 
 `PAYMENT_MODE=test` liga os pagamentos de teste. Nesse modo qualquer clique "paga" o pedido, por isso, **em um site publicado, só a conta de administrador vê e usa o pagamento**; os outros visitantes veem "disponível em breve". Só com `APP_URL` local (`localhost`) todos podem testar. Os ingressos de teste valem na portaria: antes de vender de verdade, limpe os dados de teste.
 
@@ -66,7 +66,17 @@ Pix de teste pelo Asaas:
 3. Cadastre uma chave Pix na conta de testes. Sem ela o Asaas não entrega o QR Code.
 4. `npm run test:asaas` percorre cobrança, pagamento, estorno e encerramento com dados fictícios, em um banco descartável.
 
-Sem `ASAAS_API_KEY`, o Pix é simulado dentro do site, e é assim que `npm run test:db` roda. Chave de produção é ignorada por enquanto.
+Sem `ASAAS_API_KEY`, o Pix é simulado dentro do site, e é assim que `npm run test:db` roda. No modo de teste uma chave de produção é ignorada.
+
+### Colocar o Pix no ar
+
+1. Conta de produção do Asaas aprovada e com uma **chave Pix** cadastrada.
+2. Antes da primeira venda, apague os dados de teste (ver acima) e confira se não sobrou cupom de teste.
+3. No Coolify: `PAYMENT_MODE=live`, `ASAAS_API_KEY` com a chave de produção (`$aact_prod_...`) e `ASAAS_WEBHOOK_TOKEN`. Nas duas chaves, marque **Literal** e desmarque **Buildtime**. Redeploy.
+4. No Asaas, em Integrações > Webhooks: URL `APP_URL` + `/api/webhooks/asaas`, o mesmo token, eventos de cobrança recebida, estornada e removida.
+5. Confira em Fluxo de caixa > Pagamentos o aviso "Pix no ar", faça uma compra real pequena e cancele o pedido para testar o estorno.
+
+Sem o webhook o ingresso sai do mesmo jeito, pela conferência de cada minuto. Em `live` só aparece o Pix. **Estorne sempre pelo site** (cancelando o pedido): estorno feito direto no painel do Asaas não invalida o ingresso.
 
 | Parte | Onde |
 | --- | --- |
@@ -74,11 +84,12 @@ Sem `ASAAS_API_KEY`, o Pix é simulado dentro do site, e é assim que `npm run t
 | Cobrança, liberação do ingresso e estorno | `src/lib/payments.ts` |
 | Provedores (interface e simuladores) | `src/lib/payment-providers.ts` |
 | Pix pelo Asaas | `src/lib/asaas.ts` |
+| Avisos do Asaas (webhook) | `src/app/api/webhooks/asaas/route.ts` |
 | Rotinas automáticas (reservas a cada 10 s, provedores a cada minuto) | `src/instrumentation.ts` |
 | Taxa e estornos no painel | Fluxo de caixa > **Pagamentos e taxas** |
 
 - **Reserva:** ao criar o pedido, o ingresso (e o produto) fica preso por 15 minutos; o cupom também, ao ser aplicado. Reservado conta como ocupado: um lote todo reservado abre o seguinte, e volta se a reserva vencer. Cada pessoa tem uma reserva por evento.
-- **Liberação:** o ingresso só sai depois que o site pergunta ao provedor e ele confirma o valor. Os avisos (webhooks) dos provedores, quando existirem, devem apenas chamar `syncPayment`.
+- **Liberação:** o ingresso só sai depois que o site pergunta ao provedor e ele confirma o valor. Os avisos (webhooks) dos provedores apenas chamam `syncPayment`.
 - **Sem pagamento em 15 minutos:** o ingresso volta para o lote e o Pix deixa de valer (a rotina de 10 segundos apaga a cobrança no Asaas). O mesmo quando o pedido é pago por outra forma ou cancelado. Antes de apagar, o site confere se já foi pago.
 - **Dinheiro bloqueado:** um Pix que o Asaas marca como apenas confirmado (bloqueio preventivo) só libera o ingresso quando vira recebido.
 - **Pagamento atrasado:** se ainda houver lugar (e cupom), o ingresso sai. Se não houver, o dinheiro vai para devolução. O mesmo vale para pedido pago duas vezes, pedido cancelado, valor menor ou cupom trocado depois de gerada a cobrança.
@@ -87,7 +98,7 @@ Sem `ASAAS_API_KEY`, o Pix é simulado dentro do site, e é assim que `npm run t
 
 Ingressos de teste aparecem marcados como **TESTE** na portaria e também são aceitos. Antes de abrir as vendas reais, comece com um banco limpo ou cancele os pedidos de teste.
 
-Falta: integrar a InfinitePay, receber os avisos (webhooks), tratar contestação de cartão (chargeback) e ligar a produção.
+Falta: integrar a InfinitePay e tratar contestação de cartão (chargeback).
 
 ## Portaria offline
 
