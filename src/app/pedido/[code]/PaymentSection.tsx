@@ -31,7 +31,7 @@ export async function PaymentSection({
   }
 
   const options = allowed ? await paymentOptions(totalCents) : [];
-  const current = allowed && payments.find((payment) => payment.status === "PENDING" && payment.externalId);
+  const current = allowed ? payments.find((payment) => payment.status === "PENDING" && payment.externalId) : undefined;
 
   return (
     <section className="card">
