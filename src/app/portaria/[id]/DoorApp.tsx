@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CheckInAction, CheckInOutcome } from "@/lib/checkin";
-import type { DoorManifest } from "@/lib/door";
+import type { DoorManifest, DoorTicket } from "@/lib/door";
 import { dateTime, money } from "@/lib/format";
 import { listAmountDue, searchableName } from "@/lib/rules";
 import { Scanner } from "./Scanner";
+import { sha256 } from "./sha256";
+import { TicketSearch } from "./TicketSearch";
 
 type Result = Omit<CheckInOutcome, "clientId"> & { offline?: boolean };
 type Problem = { at: string; name: string; message: string };
@@ -18,11 +20,6 @@ const read = <T,>(key: string, fallback: T): T => {
   }
 };
 const write = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value));
-
-async function sha256(text: string) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 function deviceName() {
   let name = localStorage.getItem("la_door_device");
@@ -57,13 +54,19 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
   const [problems, setProblems] = useState<Problem[]>([]);
   const [connected, setConnected] = useState(true);
   const [warning, setWarning] = useState("");
-  const [tab, setTab] = useState<"qr" | "lista">("qr");
+  const [tab, setTab] = useState<"qr" | "busca" | "lista">("qr");
   const [camera, setCamera] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const [search, setSearch] = useState("");
   const [method, setMethod] = useState("Dinheiro");
   const syncing = useRef(false);
   const busy = useRef(false);
+  const banner = useRef<HTMLDivElement>(null);
+
+  // Quem libera pela busca ou pela lista está rolado para baixo.
+  useEffect(() => {
+    banner.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [result]);
 
   const save = useCallback(
     (next: DoorManifest) => {
@@ -190,14 +193,17 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
 
   /** Valida no servidor; sem conexão, valida na cópia local e guarda para enviar depois. */
   const register = useCallback(
-    async (kind: CheckInAction["kind"], input: { qr?: string; targetId?: string }) => {
+    async (kind: CheckInAction["kind"], input: { qr?: string; targetId?: string; manual?: boolean }) => {
       if (busy.current) return;
       busy.current = true;
       try {
         const data = read<DoorManifest | null>(keys.manifest, null);
         const scannedAt = new Date().toISOString();
         const hash = input.qr ? await sha256(input.qr) : "";
-        const ticket = kind === "TICKET" ? data?.tickets.find((t) => t.hash === hash) : undefined;
+        const ticket =
+          kind === "TICKET"
+            ? data?.tickets.find((t) => (input.qr ? t.hash === hash : t.id === input.targetId))
+            : undefined;
         const guest = kind === "LIST" ? data?.guests.find((g) => g.id === input.targetId) : undefined;
         const targetId = ticket?.id ?? guest?.id;
         const action: CheckInAction = {
@@ -207,6 +213,7 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
           targetId,
           scannedAt,
           method,
+          manual: input.manual,
         };
         let outcome: Result;
         try {
@@ -244,7 +251,11 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
               result: "OK",
               name: found.name,
               detail: ticket?.detail,
-              message: due > 0 ? `Entrada liberada. Cobrar ${money(due)}.` : "Entrada liberada.",
+              message: due > 0
+                ? `Entrada liberada. Cobrar ${money(due)}.`
+                : input.manual
+                  ? "Entrada liberada sem QR Code, com documento conferido."
+                  : "Entrada liberada.",
             };
           }
           outcome.offline = true;
@@ -259,6 +270,7 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
   );
 
   const readQr = useCallback((content: string) => void register("TICKET", { qr: content }), [register]);
+  const release = (ticket: DoorTicket) => void register("TICKET", { targetId: ticket.id, manual: true });
 
   const rules = manifest?.rules;
   const dueNow = rules
@@ -295,11 +307,12 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
 
       <nav className="tabs" style={{ marginTop: 14 }}>
         <a href="#qr" className={tab === "qr" ? "active" : ""} onClick={(e) => { e.preventDefault(); setTab("qr"); }}>QR Code</a>
+        <a href="#busca" className={tab === "busca" ? "active" : ""} onClick={(e) => { e.preventDefault(); setTab("busca"); setCamera(false); }}>Sem QR Code</a>
         <a href="#lista" className={tab === "lista" ? "active" : ""} onClick={(e) => { e.preventDefault(); setTab("lista"); setCamera(false); }}>Lista</a>
       </nav>
 
       {result && (
-        <div className={`door-result ${result.result}`} role="status">
+        <div ref={banner} className={`door-result ${result.result}`} role="status">
           <strong>{result.result === "OK" ? "LIBERADO" : result.result === "DUPLICATE" ? "JÁ UTILIZADO" : "NEGADO"}</strong>
           {result.name && <div style={{ fontSize: "1.2rem" }}>{result.name}</div>}
           {result.detail && <div style={{ whiteSpace: "pre-line" }}>{result.detail}</div>}
@@ -330,6 +343,8 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
           </form>
         </section>
       )}
+
+      {tab === "busca" && <TicketSearch eventId={eventId} tickets={manifest?.tickets ?? null} onConfirm={release} />}
 
       {tab === "lista" && (
         <section>

@@ -339,21 +339,6 @@
 .actions-row { margin-bottom: 14px; }
 .admin-content .btn { border-radius: 999px; }
 
-.modal { width: min(560px, calc(100% - 32px)); max-height: min(90dvh, 900px); padding: 0; border: 1px solid rgba(255, 255, 255, .12); border-radius: 24px; background: #151213; color: var(--text); box-shadow: 0 40px 100px rgba(0, 0, 0, .7); overscroll-behavior: contain; }
-.modal::backdrop { background: rgba(8, 2, 3, .72); backdrop-filter: blur(6px); }
-.modal[open] { animation: modal-in .35s cubic-bezier(.16, 1, .3, 1); }
-@keyframes modal-in { from { opacity: 0; translate: 0 28px; } }
-.modal-box { padding: 0 24px 24px; text-align: left; }
-.modal-box > header { position: sticky; top: 0; z-index: 4; display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 -24px 18px; padding: 18px 24px 12px; background: #151213; }
-.modal-box > header h2 { margin: 0; font-size: 1.15rem; }
-.modal-close { width: 36px; height: 36px; flex: none; border: 0; border-radius: 50%; background: #262122; color: #fff; font-size: 1.4rem; line-height: 1; cursor: pointer; }
-.modal-box .card { padding: 14px; background: #1b1718; }
-/* O botão principal fica à mão mesmo em formulário comprido. */
-.modal-box .form-actions { position: sticky; bottom: 0; z-index: 3; margin: 12px -24px 0; padding: 12px 24px; background: linear-gradient(rgba(21, 18, 19, 0), #151213 12px); }
-.modal-secondary { margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
-/* Enquanto há um popup aberto, a página de trás não rola. */
-html:has(dialog.modal[open]) { overflow: hidden; }
-
 .text-btn { padding: 8px 4px; border: 0; background: none; color: var(--muted); font: 600 .85rem system-ui, sans-serif; cursor: pointer; }
 .text-btn:hover { color: #fff; }
 .text-btn.danger { display: block; margin: 8px auto 0; color: #ff6b72; }
@@ -479,12 +464,6 @@ html:has(dialog.modal[open]) { overflow: hidden; }
 .meter + p { margin-bottom: 8px; }
 
 @media (max-width: 760px) {
-  /* Popup vira uma folha que sobe de baixo. */
-  .modal { width: 100%; max-width: 100%; max-height: 92dvh; margin: auto 0 0; border-radius: 26px 26px 0 0; border-bottom: 0; }
-  .modal-box { padding: 0 18px calc(18px + env(safe-area-inset-bottom)); }
-  .modal-box > header { margin: 0 -18px 14px; padding: 22px 18px 10px; }
-  .modal-box > header::before { content: ""; position: absolute; top: 8px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 999px; background: #443b3e; }
-  .modal-box .form-actions { margin: 8px -18px 0; padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); }
   .toolbar > .btn { min-height: 44px; }
   /* Abas do evento viram um botão com menu que desce. */
   .admin-content .tabs { display: none; }

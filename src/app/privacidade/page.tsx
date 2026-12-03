@@ -31,7 +31,7 @@ export default function Privacy() {
       <h2>Com quem compartilhamos</h2>
       <ul>
         <li><strong>Provedores de pagamento</strong> (Asaas no Pix e InfinitePay no cartão): os dados necessários para cobrar e devolver, como nome e CPF.</li>
-        <li><strong>Equipe do evento:</strong> a portaria vê nome, data de nascimento, idade e parte do CPF para conferir com o documento.</li>
+        <li><strong>Equipe do evento:</strong> a portaria vê nome, data de nascimento, idade, parte do CPF e o nome de quem comprou, para conferir com o documento. Sem o QR Code, ela localiza o ingresso pelo nome ou CPF.</li>
         <li><strong>Promotores:</strong> quando a compra vem do link de um promotor, ele vê o nome do comprador, a data, o evento, a quantidade e o valor.</li>
         <li><strong>Hospedagem e serviços técnicos</strong> que mantêm o site no ar.</li>
         <li><strong>Autoridades</strong>, quando a lei ou uma ordem exigir.</li>
@@ -41,7 +41,7 @@ export default function Privacy() {
       <ul>
         <li>Um cookie mantém você conectado por até 14 dias.</li>
         <li>Quem chega pelo link de um promotor recebe um cookie, válido por 30 dias, para creditar a venda a ele.</li>
-        <li>Os aparelhos da portaria guardam temporariamente os dados necessários para conferir ingressos sem internet.</li>
+        <li>Os aparelhos da portaria guardam temporariamente os dados necessários para conferir ingressos sem internet, com um código derivado do CPF do comprador, usado na busca.</li>
       </ul>
       <p>Não usamos cookies de publicidade.</p>
 

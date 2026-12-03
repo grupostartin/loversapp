@@ -91,9 +91,13 @@ function List({ event }: { event?: Event }) {
 
 function Publish({ event }: { event?: Event }) {
   return (
-    <label className="check publish">
-      <span>Publicar no site</span>
-      <input type="checkbox" name="published" defaultChecked={event?.published} />
-    </label>
+    <div>
+      <label className="check publish">
+        <span>Publicar no site</span>
+        {/* Evento novo já sai publicado; quem quiser guardar como rascunho desmarca. */}
+        <input type="checkbox" name="published" defaultChecked={event?.published ?? true} />
+      </label>
+      <p className="field-hint">Desmarcado, o evento fica como rascunho e não aparece no site.</p>
+    </div>
   );
 }

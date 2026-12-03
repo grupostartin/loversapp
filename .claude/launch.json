@@ -4,14 +4,32 @@
     {
       "name": "loversapp",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "start"],
+      "runtimeArgs": [
+        "run",
+        "start"
+      ],
       "port": 3000
     },
     {
       "name": "loversapp-dev",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 3000
+    },
+    {
+      "name": "tmp-portaria",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "tsx",
+        "scripts/with-temp-db.ts",
+        "npx",
+        "tsx",
+        "scripts/_tmp-preview.ts"
+      ],
+      "port": 3005
     }
   ]
 }

@@ -1,7 +1,7 @@
 // Fim das vendas, adiamento e cancelamento do evento inteiro. Rodar: npm run test:db
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { checkIn } from "../../src/lib/checkin";
+import { checkIn, qrContent } from "../../src/lib/checkin";
 import { db } from "../../src/lib/db";
 import { cancelEvent, postponeEvent, resumeEvent } from "../../src/lib/events";
 import { createReservedOrder, releaseExpired, resolveSelection } from "../../src/lib/orders";
@@ -140,4 +140,24 @@ test("adiar pausa vendas e cobranças; retomar com nova data volta a vender", as
   const after = await db.event.findUniqueOrThrow({ where: { id: at.id } });
   assert.deepEqual([after.status, after.dateTbd, after.startsAt.getTime()], ["ACTIVE", false, next.getTime()]);
   await buy(at);
+});
+
+test("entrada sem QR Code: libera uma vez, fica registrada e o QR apresentado depois avisa", async () => {
+  const at = await event();
+  const order = await buy(at);
+  await pay(await charge(order.id, "PIX"));
+  const [ticket] = (await orderOf(order.id)).tickets;
+  const door = (clientId: string, extra: { qr?: string; targetId?: string; manual?: boolean }) =>
+    checkIn(at.id, "porteiro", "Aparelho 1", { clientId, kind: "TICKET", scannedAt: new Date().toISOString(), ...extra });
+
+  const first = await door("busca-0001", { targetId: ticket.id, manual: true });
+  assert.equal(first.result, "OK");
+  assert.match(first.message, /sem QR Code/);
+  const log = await db.checkInLog.findUniqueOrThrow({ where: { clientId: "busca-0001" } });
+  assert.equal(log.manual, true);
+  assert.equal(log.userId, "porteiro");
+
+  const again = await door("qr-0000002", { qr: qrContent(ticket.code) });
+  assert.equal(again.result, "DUPLICATE");
+  assert.match(again.message, /liberado sem QR Code/);
 });

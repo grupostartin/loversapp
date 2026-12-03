@@ -6,21 +6,22 @@ import { db } from "@/lib/db";
 import { cancellationSummary } from "@/lib/events";
 import { eventDate, money, phone, toLocalInput } from "@/lib/format";
 import { eventSituation, SITUATION_LABEL } from "@/lib/rules";
-import { cancelEventAction, postponeEventAction, resumeEventAction } from "../actions";
+import { cancelEventAction, postponeEventAction, publishEvent, resumeEventAction } from "../actions";
 
 /** Situação do evento e os botões de adiar, retomar, cancelar e avisar compradores. */
 export async function EventStatusBar({ event }: { event: Event }) {
   const situation = eventSituation(event);
   const summary = await cancellationSummary(event.id);
   const cancelled = event.status === "CANCELLED";
+  const draft = !event.published;
   // Pedido que sobrou de um cancelamento interrompido.
   const unfinished = cancelled && summary.paidOrders + summary.pendingOrders > 0;
 
   return (
     <section className="card" style={{ marginBottom: 14 }}>
       <div className="row between">
-        <span className={`badge ${situation === "OPEN" ? "ok" : situation === "CANCELLED" ? "brand" : "warn"}`}>
-          {SITUATION_LABEL[situation]}
+        <span className={`badge ${situation === "CANCELLED" ? "brand" : situation === "OPEN" && !draft ? "ok" : "warn"}`}>
+          {draft && situation === "OPEN" ? "Rascunho" : SITUATION_LABEL[situation]}
         </span>
         <div className="row">
           {event.status !== "ACTIVE" && (
@@ -85,6 +86,14 @@ export async function EventStatusBar({ event }: { event: Event }) {
           )}
         </div>
       </div>
+      {draft && !cancelled && (
+        <div className="alert warn">
+          <ActionForm action={publishEvent.bind(null, event.id)} className="row between">
+            <span><strong>Rascunho:</strong> este evento não aparece no site.</span>
+            <button className="btn small">Publicar no site</button>
+          </ActionForm>
+        </div>
+      )}
       {event.status !== "ACTIVE" && (
         <p className="muted small-text" style={{ marginTop: 12, marginBottom: 0 }}>
           {cancelled ? "Os compradores veem o aviso no site e no pedido." : `Data mostrada no site: ${eventDate(event)}.`}{" "}

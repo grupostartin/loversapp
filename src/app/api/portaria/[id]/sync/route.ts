@@ -11,6 +11,7 @@ function isAction(value: unknown): value is CheckInAction {
     a.clientId.length <= 64 &&
     (a.kind === "TICKET" || a.kind === "LIST") &&
     typeof a.scannedAt === "string" &&
+    (a.manual === undefined || typeof a.manual === "boolean") &&
     [a.targetId, a.qr, a.method].every((v) => v === undefined || (typeof v === "string" && v.length <= 200))
   );
 }

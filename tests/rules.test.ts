@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { cpfKey, findTickets, parseDoorQuery } from "../src/lib/door";
 import { fromLocalInput, parseMoney, toLocalInput } from "../src/lib/format";
 import {
   ageOn,
@@ -257,4 +258,26 @@ test("a festa da compra só aparece logo depois do pagamento", () => {
   assert.equal(justPaid("PAID", paidAt, new Date("2026-12-03T12:16:00Z")), false);
   assert.equal(justPaid("PENDING", paidAt, paidAt), false);
   assert.equal(justPaid("PAID", null, paidAt), false);
+});
+
+test("portaria: a busca distingue CPF completo de nome", () => {
+  assert.deepEqual(parseDoorQuery("529.982.247-25"), { cpf: "52998224725" });
+  assert.ok("hint" in parseDoorQuery("529982"));
+  assert.ok("hint" in parseDoorQuery("an"));
+  assert.deepEqual(parseDoorQuery("  João  da Silva "), { words: ["joao", "da", "silva"] });
+  assert.equal(cpfKey("ev", "529.982.247-25"), "cpf:ev:52998224725");
+});
+
+test("portaria: pelo CPF vem a compra toda; pelo nome, o titular primeiro", () => {
+  const ticket = (name: string, buyer: string, own: boolean, cpfHash = "a") => ({ name, buyer, own, cpfHash });
+  const tickets = [
+    ticket("Bruno Lima", "Ana Souza", false),
+    ticket("Ana Souza", "Ana Souza", true),
+    ticket("Ana Paula Reis", "Ana Paula Reis", true, "b"),
+  ];
+  const names = (found: typeof tickets) => found.map((t) => t.name);
+  assert.deepEqual(names(findTickets(tickets, { cpfHash: "a" })), ["Ana Souza", "Bruno Lima"]);
+  assert.deepEqual(names(findTickets(tickets, { words: ["ana", "souza"] })), ["Ana Souza", "Bruno Lima"]);
+  assert.deepEqual(names(findTickets(tickets, { words: ["bruno"] })), ["Bruno Lima"]);
+  assert.deepEqual(findTickets(tickets, { words: ["carlos"] }), []);
 });

@@ -89,6 +89,10 @@ Falta: integrar a InfinitePay, receber os avisos (webhooks), tratar contestaçã
 4. Ingressos vendidos depois da última atualização não são reconhecidos offline.
 5. Não limpe os dados do navegador enquanto houver leituras aguardando envio.
 
+## Cliente sem o QR Code
+
+Na portaria, aba **Sem QR Code**: busque pelo nome ou pelo CPF completo. O CPF é o de quem comprou e traz todos os ingressos da compra (acompanhante não informa CPF). **Conferir** abre os dados da pessoa; a entrada só é liberada depois de marcar que o documento com foto foi conferido. Funciona offline, e o aparelho guarda só um código derivado do CPF. A entrada fica registrada como feita sem QR Code (usuário, aparelho e horário), e quem apresentar o QR depois vê esse aviso quando estiver com internet.
+
 ## Regras
 
 - **Quantidade por ingresso:** dentro do lote, cada tipo (inteira, masculino, feminino, meia) e cada promoção tem preço e quantidade próprios.

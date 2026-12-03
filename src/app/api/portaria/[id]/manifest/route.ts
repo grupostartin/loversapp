@@ -1,7 +1,7 @@
 import { currentUser } from "@/lib/auth";
-import { qrContent, qrHash, ticketDetail } from "@/lib/checkin";
+import { qrContent, sha256Hex, ticketDetail } from "@/lib/checkin";
 import { db } from "@/lib/db";
-import type { DoorManifest } from "@/lib/door";
+import { cpfKey, type DoorManifest } from "@/lib/door";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await currentUser();
@@ -10,7 +10,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const event = await db.event.findUnique({
     where: { id: (await params).id },
     include: {
-      tickets: { include: { sector: true, order: { select: { buyerName: true } } } },
+      tickets: { include: { sector: true, order: { select: { buyerName: true, buyerCpf: true } } } },
       listEntries: {
         include: { promoter: { include: { user: { select: { name: true } } } } },
         orderBy: { searchName: "asc" },
@@ -29,9 +29,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     },
     tickets: event.tickets.map((t) => ({
       id: t.id,
-      hash: qrHash(qrContent(t.code)),
+      hash: sha256Hex(qrContent(t.code)),
       name: t.holderName,
       detail: ticketDetail(t),
+      buyer: t.order?.buyerName ?? "",
+      cpfHash: t.order ? sha256Hex(cpfKey(event.id, t.order.buyerCpf)) : null,
+      own: t.holderCpf !== null,
       cancelled: t.status !== "VALID",
       checkedInAt: t.checkedInAt?.toISOString() ?? null,
     })),

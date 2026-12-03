@@ -101,6 +101,13 @@ export async function saveEvent(eventId: string | null, _state: FormState, data:
   });
 }
 
+export async function publishEvent(eventId: string, _state: FormState, _data: FormData) {
+  return admin(async () => {
+    await db.event.update({ where: { id: eventId }, data: { published: true } });
+    return "Evento publicado. Já aparece no site.";
+  });
+}
+
 export async function deleteEvent(eventId: string, _state: FormState, _data: FormData) {
   return admin(async () => {
     const [orders, tickets, cash, entries] = await Promise.all([

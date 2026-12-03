@@ -6,7 +6,7 @@ import { ageOn, listAmountDue, maskCpf } from "./rules";
 
 export const QR_PREFIX = "LA1:";
 export const qrContent = (code: string) => `${QR_PREFIX}${code}`;
-export const qrHash = (content: string) => createHash("sha256").update(content).digest("hex");
+export const sha256Hex = (content: string) => createHash("sha256").update(content).digest("hex");
 
 /** Texto que a portaria mostra para conferir a pessoa com o documento. */
 export function ticketDetail(ticket: {
@@ -35,6 +35,8 @@ export interface CheckInAction {
   qr?: string;
   scannedAt: string;
   method?: string;
+  /** Sem QR Code: achado pela busca por nome ou CPF, com o documento conferido pela portaria. */
+  manual?: boolean;
 }
 
 export interface CheckInOutcome {
@@ -60,12 +62,14 @@ export async function checkIn(
   const parsed = new Date(action.scannedAt);
   const scannedAt = Number.isNaN(parsed.getTime()) || parsed > new Date() ? new Date() : parsed;
 
+  const manual = kind === "TICKET" && action.manual === true;
+
   return db.$transaction(async (tx) => {
     let outcome: CheckInOutcome;
     let targetId = action.targetId ?? "";
 
     if (kind === "TICKET") {
-      const code = action.qr?.startsWith(QR_PREFIX) ? action.qr.slice(QR_PREFIX.length) : undefined;
+      const code = !manual && action.qr?.startsWith(QR_PREFIX) ? action.qr.slice(QR_PREFIX.length) : undefined;
       const where = code ? { code } : targetId ? { id: targetId } : null;
       const ticket = where
         ? await tx.ticket.findUnique({ where, include: { sector: true, order: { select: { buyerName: true } } } })
@@ -87,13 +91,16 @@ export async function checkIn(
             data: { checkedInAt: scannedAt },
           });
           if (claimed.count === 1) {
-            outcome = { ...info, result: "OK", message: "Entrada liberada." };
+            const message = manual ? "Entrada liberada sem QR Code, com documento conferido." : "Entrada liberada.";
+            outcome = { ...info, result: "OK", message };
           } else {
             const fresh = await tx.ticket.findUniqueOrThrow({ where: { id: ticket.id } });
+            // Quem chega depois com o QR precisa saber que a primeira entrada foi pela busca.
+            const searched = await tx.checkInLog.count({ where: { eventId, targetId, result: "OK", manual: true } });
             outcome = {
               ...info,
               result: "DUPLICATE",
-              message: `Ingresso já usado em ${dateTime(fresh.checkedInAt ?? new Date())}.`,
+              message: `Ingresso já usado em ${dateTime(fresh.checkedInAt ?? new Date())}${searched ? ", liberado sem QR Code" : ""}.`,
             };
           }
         }
@@ -143,6 +150,7 @@ export async function checkIn(
         eventId,
         kind,
         targetId,
+        manual,
         result: outcome.result,
         message: outcome.message,
         deviceName: deviceName.slice(0, 40),

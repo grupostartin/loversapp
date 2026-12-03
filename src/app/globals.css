@@ -163,6 +163,9 @@ details[open] summary { margin-bottom: 14px; }
 .door-result.INVALID { background: #45070b; border-color: var(--brand); }
 .door-list li { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .door-list { list-style: none; padding: 0; margin: 0; }
+.door-detail { white-space: pre-line; }
+.door-person { padding: 14px 16px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
+.door-person strong { display: block; font-size: 1.3rem; overflow-wrap: anywhere; }
 
 @media (max-width: 860px) {
   .event-layout, .panel { grid-template-columns: 1fr; }

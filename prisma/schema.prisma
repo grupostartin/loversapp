@@ -388,6 +388,7 @@ model CheckInLog {
   event      Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
   kind       CheckInKind
   targetId   String
+  manual     Boolean       @default(false) // sem QR Code: achado pela busca, com documento conferido
   result     CheckInResult
   message    String        @default("")
   deviceName String        @default("")
