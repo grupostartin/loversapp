@@ -6,9 +6,9 @@ import { TicketCard } from "@/components/TicketCard";
 import { requireAccount } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { CATEGORY_LABEL, dateTime, money, ORDER_STATUS_LABEL } from "@/lib/format";
-import { releaseExpired } from "@/lib/orders";
+import { releaseExpired, testMode } from "@/lib/orders";
 import { METHOD_LABEL } from "@/lib/payments";
-import { canSeeOrder, RESERVATION_MINUTES } from "@/lib/rules";
+import { canSeeOrder, canTestPayments, RESERVATION_MINUTES } from "@/lib/rules";
 import { checkAction, couponAction } from "./actions";
 import { PaymentSection } from "./PaymentSection";
 import { ReservationClock } from "./ReservationClock";
@@ -102,7 +102,12 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
               )}
             </ActionForm>
           </section>
-          <PaymentSection code={order.code} totalCents={order.totalCents} payments={order.payments} />
+          <PaymentSection
+            code={order.code}
+            totalCents={order.totalCents}
+            payments={order.payments}
+            allowed={!testMode() || canTestPayments(user.role, process.env.APP_URL)}
+          />
         </>
       )}
 

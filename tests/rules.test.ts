@@ -6,6 +6,7 @@ import {
   ageOn,
   buildHolders,
   canSeeOrder,
+  canTestPayments,
   safeNext,
   maskCpf,
   parseBirthDate,
@@ -173,4 +174,14 @@ test("taxa do pagamento é somada ao comprador sem faltar para o vendedor", () =
   assert.deepEqual(withFee(0, 159, 99), { amountCents: 0, feeCents: 0 });
   const { amountCents } = withFee(5000, 0, 99);
   assert.ok(amountCents - Math.round((amountCents * 99) / 10_000) >= 5000);
+});
+
+test("pagamento de teste em site publicado é só do administrador", () => {
+  const online = "https://exemplo.test";
+  assert.equal(canTestPayments("ADMIN", online), true);
+  assert.equal(canTestPayments("CUSTOMER", online), false);
+  assert.equal(canTestPayments(undefined, online), false);
+  assert.equal(canTestPayments("CUSTOMER"), false);
+  assert.equal(canTestPayments("CUSTOMER", "http://localhost:3000"), true);
+  assert.equal(canTestPayments("CUSTOMER", "https://localhost.exemplo.test"), false);
 });

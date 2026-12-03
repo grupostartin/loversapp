@@ -8,7 +8,17 @@ import { paymentOptions } from "@/lib/payments";
 import { checkAction, payAction, simulateAction } from "./actions";
 
 /** Escolha da forma de pagamento e a cobrança aberta. Só aparece com a reserva ativa. */
-export async function PaymentSection({ code, totalCents, payments }: { code: string; totalCents: number; payments: Payment[] }) {
+export async function PaymentSection({
+  code,
+  totalCents,
+  payments,
+  allowed,
+}: {
+  code: string;
+  totalCents: number;
+  payments: Payment[];
+  allowed: boolean;
+}) {
   if (totalCents === 0) {
     return (
       <section className="card">
@@ -20,8 +30,8 @@ export async function PaymentSection({ code, totalCents, payments }: { code: str
     );
   }
 
-  const options = await paymentOptions(totalCents);
-  const current = payments.find((payment) => payment.status === "PENDING" && payment.externalId);
+  const options = allowed ? await paymentOptions(totalCents) : [];
+  const current = allowed && payments.find((payment) => payment.status === "PENDING" && payment.externalId);
 
   return (
     <section className="card">

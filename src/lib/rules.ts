@@ -203,6 +203,13 @@ export function safeNext(value: string | undefined | null): string | null {
 export const canSeeOrder = (user: { id: string; role: string }, order: { userId: string | null }) =>
   user.role === "ADMIN" || order.userId === user.id;
 
+/**
+ * No modo de teste qualquer clique "paga" o pedido. Em um site publicado, só o administrador pode testar;
+ * os demais só no computador local. Sem `APP_URL` local declarado, vale a regra do site publicado.
+ */
+export const canTestPayments = (role: string | undefined, siteUrl = "") =>
+  role === "ADMIN" || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\/?$/.test(siteUrl);
+
 export function slugify(value: string): string {
   return searchableName(value)
     .replace(/[^a-z0-9]+/g, "-")

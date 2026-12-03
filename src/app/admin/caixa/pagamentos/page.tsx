@@ -31,7 +31,7 @@ export default async function Payments() {
         <Link className="btn secondary small" href="/admin/caixa">Voltar ao caixa</Link>
       </div>
       {!pix && <p className="alert warn">O pagamento online está desligado no site.</p>}
-      {pix?.isTest && <p className="alert warn">Modo de teste: nenhum dinheiro é cobrado. Pix: {pix.name === "asaas-pix" ? "ambiente de testes do Asaas" : "simulado dentro do site"}.</p>}
+      {pix?.isTest && <p className="alert warn">Modo de teste: nenhum dinheiro é cobrado. Pix: {pix.name === "asaas-pix" ? "ambiente de testes do Asaas" : "simulado dentro do site"}. No site publicado, só o administrador vê o pagamento de teste.</p>}
 
       <section className="card">
         <h2>Taxa paga pelo comprador</h2>

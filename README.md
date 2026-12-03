@@ -48,7 +48,7 @@ Use uma única instância do site (o limite de tentativas de login fica em memó
 
 Decisão: **Pix pelo Asaas e cartão pela InfinitePay**, com a taxa paga pelo comprador. O Pix do Asaas está ligado só ao ambiente de testes (sandbox); o cartão ainda é simulado.
 
-`PAYMENT_MODE=test` liga os pagamentos de teste. **Em um site público, qualquer visitante consegue emitir ingresso de graça nesse modo.** Mantenha `off` no ar até os provedores estarem em produção.
+`PAYMENT_MODE=test` liga os pagamentos de teste. Nesse modo qualquer clique "paga" o pedido, por isso, **em um site publicado, só a conta de administrador vê e usa o pagamento**; os outros visitantes veem "disponível em breve". Só com `APP_URL` local (`localhost`) todos podem testar. Os ingressos de teste valem na portaria: antes de vender de verdade, limpe os dados de teste.
 
 Pix de teste pelo Asaas:
 

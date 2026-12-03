@@ -8,7 +8,7 @@ import { applyCoupon, confirmFreeOrder, removeCoupon, testMode, UserError } from
 import { providerNamed } from "@/lib/payment-providers";
 import { startPayment, syncOrder, syncPayment } from "@/lib/payments";
 import { tooMany } from "@/lib/rate-limit";
-import { canSeeOrder } from "@/lib/rules";
+import { canSeeOrder, canTestPayments } from "@/lib/rules";
 import { appUrl } from "@/lib/url";
 
 async function ownOrder(code: string) {
@@ -17,6 +17,13 @@ async function ownOrder(code: string) {
   const order = await db.order.findUnique({ where: { code } });
   if (!order || !canSeeOrder(user, order)) throw new UserError("Pedido não encontrado.");
   return order;
+}
+
+/** Barra quem não pode usar o pagamento de teste neste site. */
+async function assertMayPay() {
+  if (testMode() && !canTestPayments((await currentUser())?.role, process.env.APP_URL)) {
+    throw new UserError("O pagamento online estará disponível em breve.");
+  }
 }
 
 /** Toda ação do pedido atualiza a tela, mesmo quando termina em erro (ex.: a reserva acabou). */
@@ -41,8 +48,10 @@ export async function payAction(code: string, _state: FormState, data: FormData)
     const order = await ownOrder(code);
     const method = field(data, "method", 10);
     if (method === "FREE") await confirmFreeOrder(order.id);
-    else if (method === "PIX" || method === "CARD") await startPayment(order.id, method, `${await appUrl()}/pedido/${code}`);
-    else throw new UserError("Escolha a forma de pagamento.");
+    else if (method === "PIX" || method === "CARD") {
+      await assertMayPay();
+      await startPayment(order.id, method, `${await appUrl()}/pedido/${code}`);
+    } else throw new UserError("Escolha a forma de pagamento.");
   });
 }
 
@@ -60,6 +69,7 @@ export async function checkAction(code: string, _state: FormState, _data: FormDa
 export async function simulateAction(code: string, _state: FormState, data: FormData) {
   return onOrder(code, async () => {
     if (!testMode()) throw new UserError("Disponível só no modo de teste.");
+    await assertMayPay();
     const order = await ownOrder(code);
     const payment = await db.payment.findFirst({ where: { id: field(data, "paymentId", 40), orderId: order.id } });
     const provider = payment && providerNamed(payment.provider);
