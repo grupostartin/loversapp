@@ -1,0 +1,45 @@
+/* Rodapé: marca e links em cima, as mãos da "Criação de Adão" e o nome gigante embaixo. */
+.site-footer { overflow: hidden; background: #0b0b0b; border-top: 1px solid var(--line); color: var(--muted); font-size: .88rem; overflow-wrap: anywhere; }
+.site-footer a:hover { color: #ff6b72; }
+.footer-top { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 2fr); gap: 32px; padding-top: 52px; }
+.footer-brand a.brand { color: var(--text); width: fit-content; font-size: 1.7rem; }
+.footer-brand a.brand:hover { color: var(--text); }
+.footer-brand p { max-width: 280px; margin: 14px 0 18px; }
+.footer-social { display: flex; gap: 10px; }
+.footer-social a { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); transition: border-color .2s, color .2s; }
+.footer-social a:hover { border-color: var(--brand); }
+.footer-social svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.footer-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.footer-columns h2 { margin: 0 0 14px; color: var(--text); font-size: .95rem; font-weight: 700; }
+.footer-columns ul { list-style: none; margin: 0; padding: 0; }
+.footer-columns li + li { margin-top: 4px; }
+.footer-columns a { display: inline-block; padding: 3px 0; transition: color .2s; }
+.footer-legal { margin-block: 28px 0; font-size: .74rem; color: #8b8788; }
+
+/* Medidas em cqw (largura desta área): as mãos e o nome crescem juntos em qualquer tela. */
+.footer-art { container-type: inline-size; position: relative; height: 31vw; margin-top: 26px; }
+.footer-art::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 42% 62% at 49% 44%, rgba(229, 9, 20, .2), transparent 70%); }
+.footer-word { position: absolute; left: 3cqw; bottom: 0; width: 94cqw; height: 14.1cqw; }
+.footer-word text { fill: #1c1a1a; font-family: var(--sans-display); font-size: 228px; font-weight: 500; letter-spacing: -.045em; }
+.footer-word tspan { fill: #34090c; }
+.footer-hand { position: absolute; height: auto; max-width: none; pointer-events: none; user-select: none; }
+/* Larguras na mesma escala do quadro, com as pontas dos dedos na mesma altura. */
+.footer-hand.left { left: 0; top: 1.6cqw; width: 35cqw; }
+.footer-hand.right { right: 0; top: 1.2cqw; width: 37.5cqw; }
+.footer-sign { position: absolute; left: 49cqw; top: 9.5cqw; translate: -50% 0; margin: 0; text-align: center; line-height: 1.6; white-space: nowrap; font-size: clamp(.74rem, 1.3cqw, 1rem); }
+.footer-sign span { display: block; margin-bottom: 2px; color: var(--brand); font-size: 1.4em; }
+.footer-sign strong { font-family: var(--script); font-weight: 400; font-size: 1.55em; color: var(--text); }
+
+@media (max-width: 720px) {
+  .footer-top { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-top: 40px; }
+  .footer-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 26px; }
+  .footer-columns a { padding: 6px 0; }
+  /* No celular as mãos ficam maiores, quase se tocando como no quadro, com a assinatura embaixo. */
+  .footer-art { height: 70vw; margin-top: 30px; }
+  .footer-hand.left { top: 1.6cqw; width: 49cqw; }
+  .footer-hand.right { top: 1cqw; width: 52.5cqw; }
+  .footer-sign { left: 50cqw; top: 34cqw; }
+}
+
+/* Na página do evento, no celular, a barra de compra fica por cima do fim da página. */
+@media (max-width: 860px) { body:has(.buy-bar) .site-footer { padding-bottom: calc(82px + env(safe-area-inset-bottom)); } }

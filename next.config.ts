@@ -19,6 +19,7 @@ const config: NextConfig = {
       // Cupido e quadros do filme: guardados por 7 dias, sem perguntar de novo ao servidor.
       // Ao trocar essas imagens, use outro nome de arquivo ou pasta.
       { source: "/hero/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=86400" }] },
+      { source: "/footer/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=86400" }] },
     ];
   },
 };

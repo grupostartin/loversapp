@@ -3,17 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-
-function Mark() {
-  // Flecha do cupido com coração na ponta.
-  return (
-    <svg className="brand-mark" viewBox="0 0 40 24" aria-hidden="true">
-      <path d="M3 12h22" stroke="currentColor" strokeWidth="2.200" strokeLinecap="round" />
-      <path d="M3 12l-1-6 8 6-8 6z" fill="currentColor" />
-      <path d="M38 12c-3-1.500-5.500-3-7.500-5.400C28.500 4.200 24 5 24 8.800c0 1.400.700 2.400 1.600 3.200-.900.800-1.600 1.800-1.600 3.200 0 3.800 4.500 4.600 6.500 2.200C32.500 15 35 13.500 38 12z" fill="var(--brand)" />
-    </svg>
-  );
-}
+import { BrandMark } from "@/components/BrandMark";
 
 export function SiteHeader({ panelHref, loggedIn, testMode }: { panelHref: string | null; loggedIn: boolean; testMode: boolean }) {
   const pathname = usePathname();
@@ -56,7 +46,7 @@ export function SiteHeader({ panelHref, loggedIn, testMode }: { panelHref: strin
     <header className={`site-header ${solid ? "solid" : ""} ${open ? "open" : ""}`}>
       <div className="header-bar">
         <Link href="/" className="brand" onClick={() => setOpen(false)}>
-          <Mark />
+          <BrandMark />
           <span>Lovers<em>App</em></span>
         </Link>
         {testMode && (

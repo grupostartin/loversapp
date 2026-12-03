@@ -146,6 +146,10 @@ Na portaria, aba **Sem QR Code**: busque pelo nome ou pelo CPF completo. O CPF �
 - O PDF é montado no próprio aparelho: desenho em `src/components/ticket/draw.ts`, arquivo em `src/lib/pdf.ts`, dados em `src/lib/ticket-art.ts`.
 - Logo após o pagamento aparece uma animação curta com o botão de baixar (`Celebration.tsx`): uma vez por aparelho, nos primeiros 15 minutos depois de pago.
 
+## Rodapé
+
+`components/SiteFooter.tsx` e `app/footer.css`: marca, links, dados da empresa, as mãos de "A Criação de Adão" (Michelangelo, domínio público) e o nome gigante. As imagens `public/footer/mao-*.webp` foram recortadas de [Creation of Adam (Michelangelo) Detail.jpg](https://commons.wikimedia.org/wiki/File:Creation_of_Adam_(Michelangelo)_Detail.jpg) e passadas para preto e branco. Têm cache de 7 dias: ao trocar, use outro nome. Não há newsletter nem rede social além do WhatsApp e do e-mail.
+
 ## Identidade visual e animações
 
 As cores e fontes estão no bloco `:root` de `src/app/globals.css`.

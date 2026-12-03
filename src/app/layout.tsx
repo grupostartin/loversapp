@@ -12,6 +12,7 @@ import "./globals.css";
 import "./header.css";
 import "./splash.css";
 import "./extras.css";
+import "./footer.css";
 import "./forms.css";
 import "./tickets.css";
 

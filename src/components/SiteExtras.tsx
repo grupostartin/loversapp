@@ -1,10 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { COMPANY } from "@/lib/company";
-import { phone } from "@/lib/format";
-import { helpLink, SUPPORT_PHONE } from "@/lib/support";
+import { SiteFooter } from "@/components/SiteFooter";
+import { helpLink } from "@/lib/support";
 
 /** Rodapé e botão de suporte do site público. Painéis e portaria ficam sem eles. */
 export function SiteExtras() {
@@ -12,21 +10,7 @@ export function SiteExtras() {
   if (/^\/(admin|promotor|portaria)(\/|$)/.test(pathname)) return null;
   return (
     <>
-      <footer className="site-footer">
-        <div className="container">
-          <nav aria-label="Informações">
-            <Link href="/termos">Termos de uso</Link>
-            <Link href="/privacidade">Privacidade</Link>
-            <Link href="/reembolso">Reembolso</Link>
-            <a href={helpLink} target="_blank" rel="noreferrer">Suporte {phone(SUPPORT_PHONE)}</a>
-          </nav>
-          <p>
-            {COMPANY.brand} · {COMPANY.legalName} · CNPJ {COMPANY.cnpj}
-            <br />
-            {COMPANY.address} · <a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a>
-          </p>
-        </div>
-      </footer>
+      <SiteFooter />
       <a className="support-float" href={helpLink} target="_blank" rel="noreferrer" aria-label="Falar com o suporte no WhatsApp">
         <svg viewBox="0 0 32 32" aria-hidden="true">
           <path
