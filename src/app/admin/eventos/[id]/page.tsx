@@ -6,7 +6,8 @@ import { Modal } from "@/components/Modal";
 import { SectionMenu } from "@/components/SectionMenu";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { dateTime } from "@/lib/format";
+import { dateTime, eventDate } from "@/lib/format";
+import { eventSituation, salesDeadline, SITUATION_LABEL } from "@/lib/rules";
 import {
   addProductImage,
   adminAddNames,
@@ -17,6 +18,7 @@ import {
   removeProductImage,
 } from "../actions";
 import { EventForm } from "../EventForm";
+import { EventStatusBar } from "./EventStatusBar";
 import { LotsTab } from "./LotsTab";
 import { SoldTab } from "./SoldTab";
 
@@ -48,7 +50,8 @@ export default async function AdminEvent({
         <h1>{event.title}</h1>
         <Link className="btn secondary" href={`/evento/${event.slug}`}>Ver página</Link>
       </div>
-      <p className="muted event-sub">{dateTime(event.startsAt)}{event.venue && ` · ${event.venue}`}</p>
+      <p className="muted event-sub">{eventDate(event)}{event.venue && ` · ${event.venue}`}</p>
+      <EventStatusBar event={event} />
       <SectionMenu
         current={aba}
         options={TABS.map(([key, label]) => ({ key, label, href: `/admin/eventos/${id}?aba=${key}` }))}
@@ -63,9 +66,10 @@ export default async function AdminEvent({
         <section className="card">
           {event.bannerId && <img className="banner summary-banner" src={`/api/img/${event.bannerId}`} alt="Banner do evento" />}
           <dl className="summary">
-            <div><dt>Data e horário</dt><dd>{dateTime(event.startsAt)}</dd></div>
+            <div><dt>Data e horário</dt><dd>{eventDate(event)}</dd></div>
+            <div><dt>Vendas até</dt><dd>{dateTime(salesDeadline(event))}</dd></div>
             <div><dt>Local</dt><dd>{[event.venue, event.city].filter(Boolean).join(" · ") || "-"}</dd></div>
-            <div><dt>Situação</dt><dd>{event.published ? "Publicado no site" : "Rascunho"}</dd></div>
+            <div><dt>Situação</dt><dd>{event.published ? "Publicado no site" : "Rascunho"} · {SITUATION_LABEL[eventSituation(event)]}</dd></div>
             <div><dt>Lista</dt><dd>{event.listEnabled ? "Ativada" : "Desativada"}</dd></div>
             <div className="full"><dt>Descrição</dt><dd className="pre">{event.description || "-"}</dd></div>
           </dl>
@@ -95,11 +99,11 @@ async function Products({ eventId }: { eventId: string }) {
         <p className="muted">Fotos dos produtos mostradas na página do evento.</p>
         <Modal label="+ Adicionar imagem" title="Nova imagem de produto">
           <ActionForm action={addProductImage.bind(null, eventId)} resetOnSuccess>
-            <div className="form-grid">
-              <label className="full">Imagem (até 5 MB)<input type="file" name="image" required accept="image/jpeg,image/png,image/webp" /></label>
-              <label className="full">Legenda<input name="caption" placeholder="Copo, abadá, pulseira..." /></label>
+            <div className="form-stack">
+              <label>Imagem<input type="file" name="image" required accept="image/jpeg,image/png,image/webp" /><span className="field-hint">Até 5 MB.</span></label>
+              <label>Legenda <small>opcional</small><input name="caption" maxLength={80} placeholder="Copo, abadá, pulseira..." /></label>
             </div>
-            <button className="btn block" style={{ marginTop: 14 }}>Enviar</button>
+            <div className="form-actions"><button className="btn">Enviar</button></div>
           </ActionForm>
         </Modal>
       </div>
@@ -125,7 +129,7 @@ async function Lots({ eventId }: { eventId: string }) {
   const sectors = await db.sector.findMany({
     where: { eventId },
     orderBy: { position: "asc" },
-    include: { lots: { orderBy: { position: "asc" }, include: { prices: { orderBy: { category: "asc" } } } } },
+    include: { lots: { orderBy: { position: "asc" }, include: { prices: { orderBy: [{ position: "asc" }, { id: "asc" }] } } } },
   });
   return <LotsTab eventId={eventId} sectors={sectors} />;
 }
@@ -146,15 +150,17 @@ async function Courtesies({ eventId }: { eventId: string }) {
         {sectors.length > 0 && (
           <Modal label="+ Emitir cortesia" title="Emitir cortesia">
             <ActionForm action={issueCourtesy.bind(null, eventId)} resetOnSuccess>
-              <div className="form-grid">
-                <label className="full">Nome do convidado<input name="holderName" required /></label>
-                <label>
-                  Setor
-                  <select name="sectorId">{sectors.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-                </label>
-                <label>Quantidade<input name="quantity" type="number" min={1} max={50} defaultValue={1} /></label>
+              <div className="form-stack">
+                <label>Nome do convidado<input name="holderName" required maxLength={120} /></label>
+                <div className="form-grid pair">
+                  <label>
+                    Setor
+                    <select name="sectorId">{sectors.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+                  </label>
+                  <label>Quantidade<input name="quantity" type="number" inputMode="numeric" min={1} max={50} defaultValue={1} /></label>
+                </div>
               </div>
-              <button className="btn block" style={{ marginTop: 14 }}>Emitir</button>
+              <div className="form-actions"><button className="btn">Emitir</button></div>
             </ActionForm>
           </Modal>
         )}

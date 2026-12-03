@@ -1,0 +1,66 @@
+/* Formulários: um só padrão no site inteiro, no celular e no computador. */
+:root { --field: #100e0f; --field-line: #352e30; }
+
+label, .field-label { display: block; font-size: .82rem; font-weight: 600; color: #cfc8c9; }
+label small, .field-label small { font-weight: 500; color: var(--muted); }
+input, select, textarea { height: 48px; margin-top: 6px; padding: 0 14px; background-color: var(--field); border: 1px solid var(--field-line); border-radius: 12px; font-size: 16px; transition: border-color .15s, box-shadow .15s; }
+textarea { height: auto; min-height: 96px; padding: 12px 14px; line-height: 1.5; resize: vertical; }
+input::placeholder, textarea::placeholder { color: #70676a; }
+input:hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled) { border-color: #4d4346; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(229, 9, 20, .22); }
+input:user-invalid, textarea:user-invalid { border-color: var(--brand); }
+select { appearance: none; padding-right: 38px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23a6a6a6' stroke-width='2'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; text-overflow: ellipsis; }
+input[type="file"] { height: auto; padding: 8px; border-style: dashed; font-size: .85rem; color: var(--muted); cursor: pointer; }
+input::file-selector-button { margin-right: 12px; padding: 9px 14px; border: 0; border-radius: 8px; background: #2b2527; color: #fff; font: 600 .85rem system-ui, sans-serif; cursor: pointer; }
+input[type="checkbox"], input[type="radio"] { height: auto; padding: 0; }
+.btn { min-height: 44px; }
+.btn.small { min-height: 36px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.row.end > .btn { min-height: 48px; }
+
+.form-grid { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 16px 12px; align-items: start; }
+.form-grid.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.form-stack { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.field-hint { display: block; margin: 6px 0 0; font-size: .76rem; font-weight: 500; color: var(--muted); }
+.form-actions { display: flex; gap: 10px; margin-top: 20px; }
+.form-actions .btn { flex: 1; min-height: 50px; }
+.form-actions .btn.secondary { flex: 0 0 auto; }
+
+/* Chave liga/desliga. O aceite dos termos continua sendo uma caixa de marcar. */
+label.check { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; font-size: .9rem; color: var(--text); cursor: pointer; }
+label.check:not(.terms) input { order: 2; flex: none; appearance: none; width: 46px; height: 28px; margin: 0; border: 0; border-radius: 999px; background: #3b3336 radial-gradient(circle closest-side, #fff 92%, transparent) no-repeat 3px center / 22px 22px; cursor: pointer; transition: background-position .18s, background-color .18s; }
+label.check:not(.terms) input:checked { background-color: var(--brand); background-position: 21px center; }
+label.check:not(.terms) input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+label.terms { justify-content: flex-start; align-items: flex-start; }
+label.terms input { width: 20px; height: 20px; margin: 1px 0 0; box-shadow: none; }
+
+.affix { position: relative; display: block; }
+.affix > i { position: absolute; left: 14px; bottom: 0; display: flex; align-items: center; height: 48px; font-style: normal; font-weight: 600; color: var(--muted); pointer-events: none; }
+.affix input { padding-left: 42px; }
+
+.seg { display: flex; gap: 4px; margin-top: 6px; padding: 4px; border: 1px solid var(--field-line); border-radius: 12px; background: var(--field); }
+.seg label { position: relative; flex: 1 1 0; min-width: 0; }
+.seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: grid; place-items: center; min-height: 38px; padding: 0 8px; border-radius: 9px; font-size: .82rem; line-height: 1.15; text-align: center; color: var(--muted); }
+.seg input:checked + span { background: var(--brand); color: #fff; }
+.seg input:focus-visible + span { outline: 2px solid #fff; }
+/* Tipo do desconto ao lado do valor. */
+.combo { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 8px; align-items: end; }
+.combo input[inputmode] { margin-top: 6px; }
+
+.more { border-top: 1px solid var(--line); }
+.more > summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 48px; list-style: none; font-size: .85rem; font-weight: 700; color: var(--muted); cursor: pointer; }
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary::after { content: ""; width: 8px; height: 8px; margin-right: 4px; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; transition: rotate .2s; }
+.more[open] > summary::after { rotate: 225deg; }
+.more > summary:hover { color: #fff; }
+.more > div { padding-bottom: 8px; }
+
+.narrow, .medium { width: min(100% - 32px, 440px); margin: 24px auto; }
+.medium { width: min(100% - 32px, 720px); }
+.narrow { padding: 26px 22px; }
+.holder { padding-top: 16px; }
+
+@media (max-width: 520px) {
+  .combo { grid-template-columns: 104px minmax(0, 1fr); }
+}

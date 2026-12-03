@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
+import { Affix } from "@/components/Fields";
 import { Modal } from "@/components/Modal";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -51,12 +52,12 @@ export default async function Payments() {
         </dl>
         <Modal label="Alterar taxa do Pix" title="Taxa do Pix">
           <ActionForm action={saveFees}>
-            <div className="form-grid">
-              <label>Valor fixo (R$)<input name="fixed" inputMode="decimal" defaultValue={centsToInput(fees.pixFeeCents)} /></label>
-              <label>Percentual (%)<input name="percent" inputMode="decimal" defaultValue={centsToInput(fees.pixFeeBps)} /></label>
+            <div className="form-grid pair">
+              <label>Valor fixo<Affix sign="R$" name="fixed" defaultValue={centsToInput(fees.pixFeeCents)} /></label>
+              <label>Percentual<Affix sign="%" name="percent" defaultValue={centsToInput(fees.pixFeeBps)} /></label>
             </div>
-            <p className="muted small-text" style={{ marginTop: 12 }}>Use a tarifa que o provedor do Pix cobra de você.</p>
-            <button className="btn block">Salvar taxa</button>
+            <span className="field-hint">Use a tarifa que o provedor do Pix cobra de você.</span>
+            <div className="form-actions"><button className="btn">Salvar taxa</button></div>
           </ActionForm>
         </Modal>
       </section>

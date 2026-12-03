@@ -9,7 +9,7 @@ export default async function PromoterList({ searchParams }: { searchParams: Pro
   const { promoter } = await requirePromoter();
   if (!promoter.canManageList) redirect("/promotor");
   const events = await db.event.findMany({
-    where: { published: true, listEnabled: true, startsAt: { gte: new Date(Date.now() - 12 * 3600_000) } },
+    where: { published: true, listEnabled: true, status: { not: "CANCELLED" }, startsAt: { gte: new Date(Date.now() - 12 * 3600_000) } },
     orderBy: { startsAt: "asc" },
   });
   const { evento } = await searchParams;

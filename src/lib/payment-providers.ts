@@ -148,6 +148,9 @@ const ALL: PaymentProvider[] = [asaasPix, simulatedPix, simulatedCard];
 /** Provedores cujas cobranças sem uso o site consegue encerrar. */
 export const closingProviders = () => ALL.filter((provider) => provider.close).map((provider) => provider.name);
 
+/** Provedores que devolvem o dinheiro por sistema. */
+export const refundingProviders = () => ALL.filter((provider) => provider.refund).map((provider) => provider.name);
+
 export const providerNamed = (name: string) => ALL.find((provider) => provider.name === name) ?? null;
 
 /** Provedor que recebe novas cobranças desta forma de pagamento, ou null se ela está desligada. */

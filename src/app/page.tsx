@@ -3,26 +3,80 @@ import { HeroScene } from "@/components/home/HeroScene";
 import { HomeMotion } from "@/components/home/HomeMotion";
 import { CalendarIcon, PinIcon } from "@/components/Icons";
 import { db } from "@/lib/db";
-import { dateParts, dateTime, money } from "@/lib/format";
-import { activeLot } from "@/lib/rules";
+import { dateParts, dateTime, eventDate, money } from "@/lib/format";
+import { EVENT_HOURS, eventSituation, linesOnSale, SITUATION_LABEL } from "@/lib/rules";
 import "./home.css";
 
-async function upcomingEvents() {
-  // Eventos continuam visíveis até 12 horas depois do início.
+/** Por quanto tempo um evento que passou continua aparecendo em "Eventos anteriores". */
+const PAST_DAYS = 90;
+
+async function siteEvents() {
+  const now = new Date();
+  const since = new Date(now.getTime() - PAST_DAYS * 86_400_000);
   const events = await db.event.findMany({
-    where: { published: true, startsAt: { gte: new Date(Date.now() - 12 * 3600_000) } },
+    where: { published: true, OR: [{ status: "POSTPONED" }, { startsAt: { gte: since } }, { salesEndAt: { gte: now } }] },
     orderBy: { startsAt: "asc" },
     include: { sectors: { include: { lots: { include: { prices: true } } } } },
   });
-  return events.map((event) => {
-    // "A partir de": menor preço entre os lotes à venda agora, sem contar meia-entrada.
-    const prices = event.sectors.flatMap((sector) =>
-      (activeLot(sector.lots, sector.lotMode)?.prices ?? [])
-        .filter((p) => p.category !== "MEIA")
-        .map((p) => p.priceCents),
-    );
-    return { ...event, fromCents: prices.length ? Math.min(...prices) : null };
+  const cards = events.map((event) => {
+    const situation = eventSituation(event, now);
+    // "A partir de": menor preço à venda agora, sem meia-entrada nem promoção (se só houver promoção, ela).
+    const lines = event.sectors
+      .flatMap((sector) => linesOnSale(sector.lots, sector.lotMode).map((sale) => sale.line))
+      .filter((line) => line.category !== "MEIA");
+    const single = lines.filter((line) => !line.name);
+    const prices = (single.length ? single : lines).map((line) => line.priceCents);
+    // Cancelado fica entre os próximos até a data que teria; depois vai para os anteriores.
+    const over =
+      situation === "FINISHED" ||
+      (situation === "CANCELLED" && event.startsAt.getTime() + EVENT_HOURS * 3600_000 < now.getTime());
+    return { ...event, situation, over, fromCents: prices.length ? Math.min(...prices) : null };
   });
+  return {
+    upcoming: cards.filter((event) => !event.over).sort((a, b) => Number(a.dateTbd) - Number(b.dateTbd)),
+    past: cards.filter((event) => event.over).reverse().slice(0, 6),
+  };
+}
+
+type EventCard = Awaited<ReturnType<typeof siteEvents>>["upcoming"][number];
+
+function Show({ event }: { event: EventCard }) {
+  const { day, month } = dateParts(event.startsAt);
+  const open = event.situation === "OPEN";
+  return (
+    <Link href={`/evento/${event.slug}`} className={`show ${event.over ? "over" : ""}`}>
+      <div className="show-cover">
+        {event.bannerId && <img src={`/api/img/${event.bannerId}`} alt="" />}
+        <div className="show-date">
+          <strong>{event.dateTbd ? "?" : day}</strong>
+          <span>{event.dateTbd ? "data" : month}</span>
+        </div>
+        {!open && <span className={`show-flag ${event.situation}`}>{SITUATION_LABEL[event.situation]}</span>}
+      </div>
+      <div className="show-body">
+        <h3>{event.title}</h3>
+        <p className="meta"><CalendarIcon />{eventDate(event)}</p>
+        {(event.venue || event.city) && (
+          <p className="meta"><PinIcon />{[event.venue, event.city].filter(Boolean).join(" · ")}</p>
+        )}
+        <div className="show-foot">
+          <div className="show-price">
+            {!open ? (
+              <strong>{SITUATION_LABEL[event.situation]}</strong>
+            ) : event.fromCents === null ? (
+              <strong>Em breve</strong>
+            ) : (
+              <>
+                <span>A partir de</span>
+                <strong>{money(event.fromCents)}</strong>
+              </>
+            )}
+          </div>
+          <span className={`btn pill ${open ? "" : "quiet"}`}>{open ? "Comprar" : "Ver evento"}</span>
+        </div>
+      </div>
+    </Link>
+  );
 }
 
 /** Título em que cada palavra sobe de dentro de uma máscara. */
@@ -51,8 +105,9 @@ const stagger = (index: number) => ({ "--i": index }) as React.CSSProperties;
 const MARQUEE = ["LoversApp", "Ingresso no celular", "Entrada com QR Code", "Sua noite começa aqui"];
 
 export default async function Home() {
-  const events = await upcomingEvents();
-  const next = events[0];
+  const { upcoming, past } = await siteEvents();
+  // A hero anuncia o próximo evento que dá para comprar.
+  const next = upcoming.find((event) => event.situation === "OPEN");
   const target = next ? `/evento/${next.slug}` : "#eventos";
 
   return (
@@ -116,47 +171,28 @@ export default async function Home() {
 
         <section className="container section" id="eventos" data-flight="0.95">
           <Title plain="Próximos" accent="eventos" />
-          {events.length === 0 ? (
+          {upcoming.length === 0 ? (
             <p className="card muted" data-reveal="up">Em breve, novos eventos por aqui.</p>
           ) : (
-            <div className={`shows ${events.length === 1 ? "single" : ""}`}>
-              {events.map((event, index) => {
-                const { day, month } = dateParts(event.startsAt);
-                return (
-                  <div data-reveal="up" style={stagger(index % 3)} key={event.id}>
-                    <Link href={`/evento/${event.slug}`} className="show">
-                      <div className="show-cover">
-                        {event.bannerId && <img src={`/api/img/${event.bannerId}`} alt="" />}
-                        <div className="show-date">
-                          <strong>{day}</strong>
-                          <span>{month}</span>
-                        </div>
-                      </div>
-                      <div className="show-body">
-                        <h3>{event.title}</h3>
-                        <p className="meta"><CalendarIcon />{dateTime(event.startsAt)}</p>
-                        {(event.venue || event.city) && (
-                          <p className="meta"><PinIcon />{[event.venue, event.city].filter(Boolean).join(" · ")}</p>
-                        )}
-                        <div className="show-foot">
-                          <div className="show-price">
-                            {event.fromCents === null ? (
-                              <strong>Em breve</strong>
-                            ) : (
-                              <>
-                                <span>A partir de</span>
-                                <strong>{money(event.fromCents)}</strong>
-                              </>
-                            )}
-                          </div>
-                          <span className="btn pill">Comprar</span>
-                        </div>
-                      </div>
-                    </Link>
-                  </div>
-                );
-              })}
+            <div className={`shows ${upcoming.length === 1 ? "single" : ""}`}>
+              {upcoming.map((event, index) => (
+                <div data-reveal="up" style={stagger(index % 3)} key={event.id}>
+                  <Show event={event} />
+                </div>
+              ))}
             </div>
+          )}
+          {past.length > 0 && (
+            <>
+              <h3 className="past-title">Eventos anteriores</h3>
+              <div className="shows">
+                {past.map((event, index) => (
+                  <div data-reveal="up" style={stagger(index % 3)} key={event.id}>
+                    <Show event={event} />
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </section>
 

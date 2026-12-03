@@ -1,24 +1,28 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { dateParts, dateTime, money } from "@/lib/format";
+import { dateParts, eventDate, money } from "@/lib/format";
+import { SITUATION_LABEL, ticketTotals } from "@/lib/rules";
 
 export default async function AdminEvents({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
   await requireRole("ADMIN");
   const past = (await searchParams).ver === "encerrados";
   // Um evento só vira "encerrado" 12 horas depois do início.
+  // Adiado continua entre os próximos até ser retomado ou cancelado.
   const limit = new Date(Date.now() - 12 * 3600_000);
+  const upcomingWhere = { OR: [{ status: "POSTPONED" as const }, { startsAt: { gte: limit } }] };
+  const endedWhere = { status: { not: "POSTPONED" as const }, startsAt: { lt: limit } };
   const [events, upcomingCount, pastCount, revenue] = await Promise.all([
     db.event.findMany({
-      where: { startsAt: past ? { lt: limit } : { gte: limit } },
+      where: past ? endedWhere : upcomingWhere,
       orderBy: { startsAt: past ? "desc" : "asc" },
       include: {
-        sectors: { select: { lots: { select: { sold: true, quantity: true } } } },
+        sectors: { select: { lots: { select: { prices: true } } } },
         _count: { select: { tickets: { where: { status: "VALID" } } } },
       },
     }),
-    db.event.count({ where: { startsAt: { gte: limit } } }),
-    db.event.count({ where: { startsAt: { lt: limit } } }),
+    db.event.count({ where: upcomingWhere }),
+    db.event.count({ where: endedWhere }),
     db.order.groupBy({ by: ["eventId"], where: { status: "PAID" }, _sum: { totalCents: true } }),
   ]);
 
@@ -38,8 +42,7 @@ export default async function AdminEvents({ searchParams }: { searchParams: Prom
         <ul className="event-cards">
           {events.map((event) => {
             const lots = event.sectors.flatMap((sector) => sector.lots);
-            const sold = lots.reduce((sum, lot) => sum + lot.sold, 0);
-            const capacity = lots.reduce((sum, lot) => sum + lot.quantity, 0);
+            const { sold, capacity } = ticketTotals(lots);
             const percent = capacity ? Math.min(100, Math.round((sold / capacity) * 100)) : 0;
             const { day, month } = dateParts(event.startsAt);
             const total = revenue.find((row) => row.eventId === event.id)?._sum.totalCents ?? 0;
@@ -48,13 +51,13 @@ export default async function AdminEvents({ searchParams }: { searchParams: Prom
                 <Link href={`/admin/eventos/${event.id}`} className="event-cover">
                   {event.bannerId && <img src={`/api/img/${event.bannerId}`} alt="" loading="lazy" />}
                   <span className="event-date"><strong>{day}</strong>{month}</span>
-                  <span className={`badge ${event.published ? "ok" : ""}`}>
-                    {past ? "Encerrado" : event.published ? "Publicado" : "Rascunho"}
+                  <span className={`badge ${event.status !== "ACTIVE" ? "warn" : event.published ? "ok" : ""}`}>
+                    {event.status !== "ACTIVE" ? SITUATION_LABEL[event.status] : past ? "Encerrado" : event.published ? "Publicado" : "Rascunho"}
                   </span>
                 </Link>
                 <div className="event-body">
                   <h2>{event.title}</h2>
-                  <p className="muted small-text">{dateTime(event.startsAt)}{event.venue && ` · ${event.venue}`}</p>
+                  <p className="muted small-text">{eventDate(event)}{event.venue && ` · ${event.venue}`}</p>
                   <div className="meter" role="img" aria-label={`${percent}% dos ingressos vendidos`}>
                     <i style={{ width: `${percent}%` }} />
                   </div>

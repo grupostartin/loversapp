@@ -27,9 +27,9 @@ export function GuestListSection({
         <ActionForm action={addAction} resetOnSuccess>
           <label>
             Um nome completo por linha
-            <textarea name="names" rows={6} required />
+            <textarea name="names" rows={6} required placeholder={"Maria Souza\nJoão Lima"} />
           </label>
-          <button className="btn" style={{ marginTop: 12 }}>Adicionar à lista</button>
+          <div className="form-actions"><button className="btn">Adicionar à lista</button></div>
         </ActionForm>
       </section>
       <section className="card">

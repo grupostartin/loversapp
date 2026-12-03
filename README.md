@@ -28,6 +28,7 @@ Conferências: `npm test`, `npm run test:db`, `npm run typecheck` e `npm run bui
 | --- | --- |
 | `/` | Site público |
 | `/meus-ingressos` | Cliente (exige conta) |
+| `/termos`, `/privacidade`, `/reembolso` | Textos legais (público) |
 | `/p/nome` | Link único do promotor (`?evento=slug` abre direto um evento) |
 | `/admin` | Administrador |
 | `/promotor` | Promotor |
@@ -90,16 +91,47 @@ Falta: integrar a InfinitePay, receber os avisos (webhooks), tratar contestaçã
 
 ## Regras
 
+- **Quantidade por ingresso:** dentro do lote, cada tipo (inteira, masculino, feminino, meia) e cada promoção tem preço e quantidade próprios.
+- **Virada de lote:** cada ingresso vira sozinho: quando o feminino do 1º lote acaba, passa a vender o feminino do 2º, e o masculino segue no 1º. Um ingresso que o lote anterior não tem só abre quando aquele lote acabar inteiro. O setor vira por quantidade ou data, só por quantidade, ou manualmente (aí vale o lote aberto pelo admin). O admin pode encerrar um lote em qualquer modo.
+- **Promoção:** tem nome (ex.: Lote Duplo), um preço só, quantos ingressos entrega (2 a 10), para quem (sem distinção, masculino, feminino ou casal) e quantidade própria, que não mexe no estoque dos outros. Quem compra 1 leva todos os ingressos, cada um com seu QR Code e participante. É a mesma promoção em dois lotes quando nome, público e número de ingressos são iguais. O limite de 10 por pedido conta ingressos.
+- **Ingresso com pedidos:** não sai do lote nem muda de tipo. Para parar de vender, deixe a quantidade igual ao que já foi vendido ou reservado.
 - **Período de venda:** cada lote pode ter "vender a partir de" e "vender até". A fila é em ordem: um lote programado não é ultrapassado pelo seguinte.
-- **Lote:** cada setor vira por quantidade ou data, só por quantidade, ou manualmente. O admin pode encerrar um lote em qualquer modo.
 - **Lista:** entrada grátis até o horário limite. Depois, vale o preço de portaria menos o desconto, e a cobrança entra no caixa.
 - **Promotor:** sem comissão. A venda é atribuída por 30 dias a quem abriu o link, no mesmo aparelho (vale o último link aberto).
 - **Cortesia:** não desconta do estoque do lote.
 - **Conta obrigatória:** para comprar e para ver pedidos e ingressos comprados (só o dono da conta ou o admin). A cortesia, que não tem conta, abre pelo link enviado pelo admin.
 - **Senha esquecida:** o cliente fala com o suporte no WhatsApp (número em `src/lib/support.ts`). No painel, em Equipe > **Senha de cliente**, o admin gera um link que vale 60 minutos e uma única vez. Antes de enviar, confira a identidade: mande para o WhatsApp usado na compra. Trocar a senha encerra as sessões antigas.
 - **Participantes:** o comprador informa nome, CPF e data de nascimento; cada acompanhante, só nome e data de nascimento. Cada ingresso tem um QR Code próprio. A portaria mostra nascimento, idade e o CPF mascarado do comprador ou quem comprou. Não há idade mínima. Cortesias continuam só com o nome.
-- **Cancelamento:** invalida os ingressos, lança o estorno no caixa e põe o dinheiro na devolução (ver Pagamento).
+- **Cancelar um pedido:** invalida os ingressos, lança o estorno no caixa e põe o dinheiro na devolução (ver Pagamento).
+- **Fim das vendas:** cada evento tem o campo "Encerrar vendas em". Vazio, vende até 12 horas depois do início. Depois disso o evento fica com as vendas encerradas e, passadas as 12 horas, finalizado. A conferência é feita no servidor. Quem já tinha uma reserva aberta ainda pode pagá-la enquanto ela durar (15 minutos); adiar ou cancelar o evento bloqueia também essas.
+- **Na página inicial:** evento cancelado ou adiado continua listado, com o aviso. Os finalizados dos últimos 90 dias aparecem em "Eventos anteriores" (até 6).
+- **Adiar:** na página do evento no painel. Pausa as vendas e os ingressos continuam valendo, com nova data ou "a confirmar". "Retomar vendas" volta ao normal. Depois de mudar a data, revise os lotes e a lista.
+- **Cancelar o evento:** pede para digitar CANCELAR e não tem volta. Cancela todos os pedidos, ingressos e cortesias. O Pix volta pelo sistema; o cartão fica em Fluxo de caixa > Pagamentos para estornar; o que foi pago na portaria pela lista é devolvido fora do site. Se parar no meio, aparece "Concluir cancelamento".
+- **Avisar compradores:** lista com um link de WhatsApp por comprador, com a mensagem pronta. O envio é manual.
+- **Desistência:** até 7 dias depois do pagamento e até 48 horas antes do evento (`src/lib/rules.ts`). Em "Ingressos vendidos" aparece se o pedido está no prazo; quem cancela é o admin. Pela política publicada, no evento adiado o pedido vale até 48 horas antes da nova data (a qualquer momento sem data), e pedido com ingresso já usado não é reembolsado.
 - Horários seguem o de Brasília.
+
+## Termos, privacidade e suporte
+
+- Textos em `src/app/termos`, `src/app/privacidade` e `src/app/reembolso`.
+- Nome, CNPJ, endereço e e-mail de quem vende: `src/lib/company.ts`. Falta a rua e o número no endereço.
+- Mudou uma regra de venda ou um dado pessoal coletado: atualize o texto e a data `LEGAL_UPDATED` no mesmo arquivo. Os textos são um rascunho; vale a revisão de um advogado.
+- O cadastro exige aceitar os termos e a privacidade, e grava a data do aceite. Contas antigas ficam sem essa data.
+- O rodapé e o botão flutuante do WhatsApp (`src/components/SiteExtras.tsx`) não aparecem no painel, no promotor nem na portaria.
+
+## Formulários
+
+- Estilo único em `src/app/forms.css`; peças prontas em `src/components/Fields.tsx` (`Segmented`, `Affix`, `More`).
+- Padrão: o essencial à vista, o resto recolhido; formulário abre em popup (no celular, folha que sobe) com o botão principal sempre visível (`.form-actions`).
+- Criar evento é em três passos (Evento, Ingressos, Publicar): `src/app/admin/eventos/Steps.tsx`.
+- Lote e promoções: `LotEditor.tsx` (tela) e `lot-form.ts` (leitura e conferência no servidor).
+
+## Ingresso em PDF e comemoração
+
+- Cada ingresso válido tem o botão **Baixar ingresso (PDF)** (pedido e `/ingresso/[code]`). No pedido com vários, um botão baixa todos, uma página por pessoa.
+- Arte: banner do evento no topo (sem banner, o cupido), nome do evento, data, local, titular, quem comprou (acompanhante), setor, tipo, lote, QR Code e número do ingresso. CPF e nascimento não entram: o arquivo é repassado.
+- O PDF é montado no próprio aparelho: desenho em `src/components/ticket/draw.ts`, arquivo em `src/lib/pdf.ts`, dados em `src/lib/ticket-art.ts`.
+- Logo após o pagamento aparece uma animação curta com o botão de baixar (`Celebration.tsx`): uma vez por aparelho, nos primeiros 15 minutos depois de pago.
 
 ## Identidade visual e animações
 

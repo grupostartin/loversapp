@@ -1,4 +1,5 @@
 import { ActionForm } from "@/components/ActionForm";
+import { More, Segmented } from "@/components/Fields";
 import { Modal } from "@/components/Modal";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -16,26 +17,29 @@ export default async function Coupons() {
       <div className="toolbar">
         <h1>Cupons de desconto</h1>
         <Modal label="+ Novo cupom" title="Novo cupom">
-        <ActionForm action={createCoupon} resetOnSuccess>
-          <div className="form-grid">
-            <label>Código<input name="code" required placeholder="LOVERS10" /></label>
-            <label>
-              Tipo
-              <select name="type"><option value="PERCENT">Porcentagem</option><option value="FIXED">Valor em R$</option></select>
-            </label>
-            <label>Desconto (sobre o total do pedido)<input name="value" required inputMode="decimal" /></label>
-            <label>
-              Evento
-              <select name="eventId">
-                <option value="">Todos os eventos</option>
-                {events.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
-              </select>
-            </label>
-            <label>Limite de usos (pedidos)<input name="maxUses" type="number" min={1} placeholder="sem limite" /></label>
-            <label>Válido até<input type="datetime-local" name="validUntil" /></label>
-            <button className="btn">Criar cupom</button>
-          </div>
-        </ActionForm>
+          <ActionForm action={createCoupon} resetOnSuccess>
+            <div className="form-stack">
+              <label>Código<input name="code" required maxLength={40} placeholder="LOVERS10" autoCapitalize="characters" style={{ textTransform: "uppercase" }} /></label>
+              <div className="combo">
+                <Segmented name="type" label="Desconto" options={[["PERCENT", "%"], ["FIXED", "R$"]]} defaultValue="PERCENT" />
+                <input name="value" required inputMode="decimal" placeholder="10" aria-label="Valor do desconto" />
+              </div>
+              <label>
+                Vale para
+                <select name="eventId">
+                  <option value="">Todos os eventos</option>
+                  {events.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
+                </select>
+              </label>
+              <More title="Limites">
+                <div className="form-grid">
+                  <label>Máximo de usos<input name="maxUses" type="number" inputMode="numeric" min={1} placeholder="sem limite" /></label>
+                  <label>Válido até<input type="datetime-local" name="validUntil" /></label>
+                </div>
+              </More>
+            </div>
+            <div className="form-actions"><button className="btn">Criar cupom</button></div>
+          </ActionForm>
         </Modal>
       </div>
       <section className="card">

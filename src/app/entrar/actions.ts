@@ -28,8 +28,11 @@ export async function register(_state: FormState, data: FormData): Promise<FormS
     const email = required(data, "email", "e-mail", 160).toLowerCase();
     const password = String(data.get("password") ?? "");
     if (password.length < 8) throw new UserError("A senha precisa ter pelo menos 8 caracteres.");
+    if (data.get("terms") !== "on") throw new UserError("Para criar a conta, aceite os termos e a política de privacidade.");
     if (await db.user.findUnique({ where: { email } })) throw new UserError("Já existe uma conta com este e-mail.");
-    const user = await db.user.create({ data: { name, email, passwordHash: await hashPassword(password) } });
+    const user = await db.user.create({
+      data: { name, email, passwordHash: await hashPassword(password), termsAcceptedAt: new Date() },
+    });
     await createSession(user.id);
     redirect(safeNext(field(data, "next", 1000)) ?? "/meus-ingressos");
   });

@@ -1,12 +1,13 @@
 // Pedido, reserva, estoque e cupom.
 //
 // Enquanto um pedido aguarda pagamento, `reservedUntil` está preenchido: os ingressos contam em
-// `Lot.reserved` e o cupom em `Coupon.held`. Toda mudança de situação trava a linha do pedido antes,
+// `LotPrice.reserved` e o cupom em `Coupon.held`. Toda mudança de situação trava a linha do pedido antes,
 // e estoque e cupom só são tomados por UPDATE com a condição dentro dele.
 import { randomBytes } from "node:crypto";
-import type { Prisma, TicketCategory } from "@/generated/prisma/client";
+import { Prisma, type TicketCategory } from "@/generated/prisma/client";
 import { db } from "./db";
-import { activeLot, couponProblem, discountCents, lotFree, RESERVATION_MINUTES, type Holder } from "./rules";
+import { lineTitle } from "./format";
+import { couponProblem, discountCents, eventSituation, lineFree, linesOnSale, RESERVATION_MINUTES, salesProblem, seatCategory, type Holder } from "./rules";
 
 export const MAX_TICKETS_PER_ORDER = 10;
 export const testMode = () => process.env.PAYMENT_MODE === "test";
@@ -23,45 +24,72 @@ export type Tx = Prisma.TransactionClient;
 
 export type Selection = { priceId: string; quantity: number };
 
-/** Confere a escolha contra os lotes à venda agora e devolve os itens com preço do servidor. */
-export async function resolveSelection(eventId: string, selection: Selection[]) {
-  const wanted = selection.filter((item) => Number.isInteger(item.quantity) && item.quantity > 0);
-  const total = wanted.reduce((sum, item) => sum + item.quantity, 0);
-  if (total === 0) throw new UserError("Escolha pelo menos um ingresso.");
-  if (total > MAX_TICKETS_PER_ORDER) throw new UserError(`Máximo de ${MAX_TICKETS_PER_ORDER} ingressos por pedido.`);
-
-  await releaseExpired();
-  const sectors = await db.sector.findMany({ where: { eventId }, include: { lots: { include: { prices: true } } } });
-  const perSelectedLot = new Map<string, number>();
-
-  return wanted.map(({ priceId, quantity }) => {
-    for (const sector of sectors) {
-      const lot = activeLot(sector.lots, sector.lotMode);
-      const price = lot?.prices.find((p) => p.id === priceId);
-      if (!lot || !price) continue;
-      const requested = (perSelectedLot.get(lot.id) ?? 0) + quantity;
-      perSelectedLot.set(lot.id, requested);
-      if (requested > lotFree(lot)) {
-        throw new UserError(`Restam só ${lotFree(lot)} ingressos em ${sector.name} - ${lot.name}.`);
-      }
-      return {
-        priceId,
-        lotId: lot.id,
-        category: price.category as TicketCategory,
-        quantity,
-        unitPriceCents: price.priceCents,
-        label: `${sector.name} - ${lot.name}`,
-      };
-    }
-    throw new UserError("O lote mudou. Volte à página do evento e escolha novamente.");
-  });
+/** Recusa a compra de evento encerrado, adiado ou cancelado. */
+async function assertSelling(client: Tx | typeof db, eventId: string) {
+  const event = await client.event.findUnique({ where: { id: eventId } });
+  const problem = event ? salesProblem(event) : "Evento indisponível.";
+  if (problem) throw new UserError(problem);
 }
 
-/** Quantidade por lote, sempre na mesma ordem: evita que duas compras travem uma à outra. */
-function perLot(items: { lotId: string; quantity: number }[]): [string, number][] {
+/** Cobrança ou emissão de um pedido já reservado: evento adiado ou cancelado não recebe mais. */
+export async function assertNotSuspended(tx: Tx, eventId: string) {
+  const event = await tx.event.findUniqueOrThrow({ where: { id: eventId } });
+  if (event.status !== "ACTIVE") throw new UserError(salesProblem(event)!);
+}
+
+/** Confere a escolha contra o que está à venda agora e devolve os itens com preço do servidor. */
+export async function resolveSelection(eventId: string, selection: Selection[]) {
+  const wanted = selection.filter((item) => Number.isInteger(item.quantity) && item.quantity > 0);
+  if (wanted.length === 0) throw new UserError("Escolha pelo menos um ingresso.");
+  const tooMany = () => new UserError(`Máximo de ${MAX_TICKETS_PER_ORDER} ingressos por pedido.`);
+  if (wanted.reduce((sum, item) => sum + item.quantity, 0) > MAX_TICKETS_PER_ORDER) throw tooMany();
+
+  await assertSelling(db, eventId);
+  await releaseExpired();
+  const sectors = await db.sector.findMany({ where: { eventId }, include: { lots: { include: { prices: true } } } });
+  const onSale = sectors.flatMap((sector) => linesOnSale(sector.lots, sector.lotMode).map((sale) => ({ sector, ...sale })));
+  const perSelected = new Map<string, number>();
+
+  const items = wanted.map(({ priceId, quantity }) => {
+    const found = onSale.find((sale) => sale.line.id === priceId);
+    if (!found) throw new UserError("O lote mudou. Volte à página do evento e escolha novamente.");
+    const { sector, lot, line } = found;
+    const requested = (perSelected.get(priceId) ?? 0) + quantity;
+    perSelected.set(priceId, requested);
+    if (requested > lineFree(line)) {
+      throw new UserError(`Restam só ${lineFree(line)} de ${lineTitle(line)} em ${sector.name} - ${lot.name}.`);
+    }
+    return {
+      priceId,
+      lotId: lot.id,
+      category: line.category,
+      name: line.name,
+      people: line.people,
+      couple: line.couple,
+      quantity,
+      unitPriceCents: line.priceCents,
+      label: `${sector.name} - ${lot.name}`,
+    };
+  });
+  if (items.reduce((sum, item) => sum + item.quantity * item.people, 0) > MAX_TICKETS_PER_ORDER) throw tooMany();
+  return items;
+}
+
+/** Quantidade por ingresso, sempre na mesma ordem: evita que duas compras travem uma à outra. */
+function perPrice(items: { priceId: string; quantity: number }[]): [string, number][] {
   const sums = new Map<string, number>();
-  for (const { lotId, quantity } of items) sums.set(lotId, (sums.get(lotId) ?? 0) + quantity);
+  for (const { priceId, quantity } of items) sums.set(priceId, (sums.get(priceId) ?? 0) + quantity);
   return [...sums].sort(([a], [b]) => a.localeCompare(b));
+}
+
+/** Prende ou vende direto do estoque livre, se couber e o lote não estiver encerrado. */
+function takeStock(tx: Tx, priceId: string, quantity: number, into: "sold" | "reserved") {
+  const column = Prisma.raw(`"${into}"`);
+  return tx.$executeRaw`
+    UPDATE "LotPrice" p SET ${column} = ${column} + ${quantity}
+    FROM "Lot" l
+    WHERE p."id" = ${priceId} AND l."id" = p."lotId" AND l."closed" = false
+      AND p."sold" + p."reserved" + ${quantity} <= p."quantity"`;
 }
 
 /** Trava a linha do pedido até o fim da transação: quem chegar depois espera e lê o estado novo. */
@@ -91,8 +119,12 @@ export interface NewOrder {
 
 export interface NewItem {
   lotId: string;
+  priceId: string;
   category: TicketCategory;
-  quantity: number;
+  name?: string;
+  people?: number;
+  couple?: boolean;
+  quantity: number; // em unidades
   unitPriceCents: number;
   holders?: Holder[];
 }
@@ -101,10 +133,11 @@ export interface NewItem {
 export async function createReservedOrder(data: NewOrder, items: NewItem[]) {
   const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPriceCents, 0);
   return db.$transaction(async (tx) => {
-    for (const [lotId, quantity] of perLot(items)) {
-      const held = await tx.$executeRaw`
-        UPDATE "Lot" SET "reserved" = "reserved" + ${quantity}
-        WHERE "id" = ${lotId} AND "sold" + "reserved" + ${quantity} <= "quantity" AND "closed" = false`;
+    // Evento travado para leitura: um cancelamento ao mesmo tempo espera este pedido, ou barra ele.
+    await tx.$queryRaw`SELECT 1 FROM "Event" WHERE "id" = ${data.eventId} FOR SHARE`;
+    await assertSelling(tx, data.eventId);
+    for (const [priceId, quantity] of perPrice(items)) {
+      const held = await takeStock(tx, priceId, quantity, "reserved");
       if (held !== 1) throw new UserError("Estes ingressos acabaram de esgotar. Volte ao evento e escolha novamente.");
     }
     return tx.order.create({
@@ -123,8 +156,8 @@ export async function createReservedOrder(data: NewOrder, items: NewItem[]) {
 /** Devolve o estoque e o cupom presos por um pedido já travado. */
 async function releaseHold(tx: Tx, order: LockedOrder) {
   if (!order.reservedUntil) return;
-  for (const [lotId, quantity] of perLot(order.items)) {
-    await tx.lot.update({ where: { id: lotId }, data: { reserved: { decrement: quantity } } });
+  for (const [priceId, quantity] of perPrice(order.items)) {
+    await tx.lotPrice.update({ where: { id: priceId }, data: { reserved: { decrement: quantity } } });
   }
   if (order.couponId) await tx.coupon.update({ where: { id: order.couponId }, data: { held: { decrement: 1 } } });
 }
@@ -204,13 +237,16 @@ export async function issueOrder(tx: Tx, order: LockedOrder, method: string, isT
   if (order.status !== "PENDING" && order.status !== "EXPIRED") throw new UserError("Pedido já foi processado.");
   const held = order.reservedUntil !== null;
 
-  for (const [lotId, quantity] of perLot(order.items)) {
+  // Pagamento atrasado só vira ingresso com as vendas abertas; evento cancelado nunca.
+  const situation = eventSituation(await tx.event.findUniqueOrThrow({ where: { id: order.eventId } }));
+  if (situation === "CANCELLED") throw new Unavailable("O evento foi cancelado.");
+  if (!held && situation !== "OPEN") throw new Unavailable("As vendas deste evento já tinham encerrado quando o pagamento chegou.");
+
+  for (const [priceId, quantity] of perPrice(order.items)) {
     const updated = held
       ? await tx.$executeRaw`
-          UPDATE "Lot" SET "sold" = "sold" + ${quantity}, "reserved" = "reserved" - ${quantity} WHERE "id" = ${lotId}`
-      : await tx.$executeRaw`
-          UPDATE "Lot" SET "sold" = "sold" + ${quantity}
-          WHERE "id" = ${lotId} AND "sold" + "reserved" + ${quantity} <= "quantity" AND "closed" = false`;
+          UPDATE "LotPrice" SET "sold" = "sold" + ${quantity}, "reserved" = "reserved" - ${quantity} WHERE "id" = ${priceId}`
+      : await takeStock(tx, priceId, quantity, "sold");
     if (updated !== 1) throw new Unavailable("Os ingressos esgotaram antes de o pagamento chegar.");
   }
 
@@ -230,13 +266,13 @@ export async function issueOrder(tx: Tx, order: LockedOrder, method: string, isT
     // Pedidos antigos não têm participantes: o ingresso sai no nome do comprador.
     const holders = item.holders as unknown as Holder[];
     await tx.ticket.createMany({
-      data: Array.from({ length: item.quantity }, (_, n) => ({
+      data: Array.from({ length: item.quantity * item.people }, (_, n) => ({
         code: newCode(),
         eventId: order.eventId,
         sectorId: item.lot.sectorId,
         lotId: item.lotId,
         orderId: order.id,
-        category: item.category,
+        category: seatCategory(item, n),
         holderName: holders[n]?.name ?? order.buyerName,
         holderBirthDate: holders[n] ? new Date(`${holders[n].birthDate}T00:00:00Z`) : null,
         holderCpf: holders[n]?.cpf ?? null,
@@ -270,6 +306,7 @@ export async function confirmFreeOrder(orderId: string) {
   await db.$transaction(async (tx) => {
     const order = await lockOrder(tx, orderId);
     assertReserved(order);
+    await assertNotSuspended(tx, order.eventId);
     if (order.totalCents !== 0) throw new UserError("Este pedido precisa de pagamento.");
     await issueOrder(tx, order, "Gratuito", testMode());
   });
@@ -279,7 +316,7 @@ export async function confirmFreeOrder(orderId: string) {
  * Cancela o pedido. Se estava pago, invalida os ingressos, devolve o estoque, lança o estorno no caixa
  * e põe as cobranças pagas na fila de devolução. Retorna os ids dessas cobranças.
  */
-export async function cancelOrder(orderId: string): Promise<string[]> {
+export async function cancelOrder(orderId: string, reason = "Pedido cancelado"): Promise<string[]> {
   return db.$transaction(async (tx) => {
     const order = await lockOrder(tx, orderId);
     if (order.status === "CANCELLED") return [];
@@ -290,8 +327,8 @@ export async function cancelOrder(orderId: string): Promise<string[]> {
     if (order.status !== "PAID") return [];
 
     await tx.ticket.updateMany({ where: { orderId }, data: { status: "CANCELLED" } });
-    for (const [lotId, quantity] of perLot(order.items)) {
-      await tx.lot.update({ where: { id: lotId }, data: { sold: { decrement: quantity } } });
+    for (const [priceId, quantity] of perPrice(order.items)) {
+      await tx.lotPrice.update({ where: { id: priceId }, data: { sold: { decrement: quantity } } });
     }
     if (order.couponId) await tx.coupon.update({ where: { id: order.couponId }, data: { uses: { decrement: 1 } } });
     if (order.totalCents > 0) {
@@ -311,7 +348,7 @@ export async function cancelOrder(orderId: string): Promise<string[]> {
 
     const paid = await tx.payment.findMany({ where: { orderId, status: "PAID" }, select: { id: true } });
     const ids = paid.map((payment) => payment.id);
-    await tx.payment.updateMany({ where: { id: { in: ids } }, data: { status: "REFUND_PENDING", refundReason: "Pedido cancelado" } });
+    await tx.payment.updateMany({ where: { id: { in: ids } }, data: { status: "REFUND_PENDING", refundReason: reason } });
     return ids;
   });
 }

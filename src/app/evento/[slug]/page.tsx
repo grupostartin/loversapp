@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
+import { EventNotice } from "@/components/EventNotice";
 import { CalendarIcon, PinIcon } from "@/components/Icons";
 import { currentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { CATEGORY_LABEL, dateTime, longDate, money } from "@/lib/format";
+import { dateTime, eventDate, lineDetail, lineLabel, longDate, money } from "@/lib/format";
 import { MAX_TICKETS_PER_ORDER, releaseExpired } from "@/lib/orders";
-import { activeLot, listAmountDue, lotFree } from "@/lib/rules";
+import { eventSituation, lineFree, linesOnSale, listAmountDue, salesProblem, SITUATION_LABEL } from "@/lib/rules";
 import { TicketPicker, type PickerSector } from "./TicketPicker";
 
 export default async function EventPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -20,21 +21,36 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
   const user = await currentUser();
   if (!event || (!event.published && user?.role !== "ADMIN")) notFound();
 
-  const sectors: PickerSector[] = event.sectors.map((sector) => {
-    const lot = activeLot(sector.lots, sector.lotMode);
+  const sales = event.sectors.map((sector) => ({
+    sector,
+    // Ingressos comuns primeiro, promoções depois.
+    onSale: linesOnSale(sector.lots, sector.lotMode).sort(
+      (a, b) => Number(Boolean(a.line.name)) - Number(Boolean(b.line.name)) || a.line.position - b.line.position,
+    ),
+  }));
+  const sectors: PickerSector[] = sales.map(({ sector, onSale }) => {
+    const lots = [...new Set(onSale.map((sale) => sale.lot.name))];
     return {
       id: sector.id,
       name: sector.name,
       description: sector.description,
-      lotName: lot?.name ?? null,
-      remaining: lot ? lotFree(lot) : 0,
-      prices: (lot?.prices ?? [])
-        .sort((a, b) => a.category.localeCompare(b.category))
-        .map((p) => ({ id: p.id, label: CATEGORY_LABEL[p.category], priceCents: p.priceCents })),
+      // Quando cada ingresso está em um lote diferente, o nome do lote vai na linha.
+      lotName: lots.length === 1 ? lots[0] : null,
+      lines: onSale.map(({ lot, line }) => ({
+        id: line.id,
+        label: lineLabel(line),
+        detail: [lineDetail(line), lots.length > 1 && lot.name].filter(Boolean).join(" · "),
+        priceCents: line.priceCents,
+        people: line.people,
+        free: lineFree(line),
+        promo: Boolean(line.name),
+        half: line.category === "MEIA",
+      })),
     };
   });
-  const hasHalf = sectors.some((s) => s.prices.some((p) => p.label === CATEGORY_LABEL.MEIA));
+  const hasHalf = sectors.some((s) => s.lines.some((line) => line.half));
   const afterLimit = listAmountDue(event, new Date(8.64e15));
+  const situation = eventSituation(event);
 
   return (
     <div className="container">
@@ -43,15 +59,16 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
         {event.bannerId && <img src={`/api/img/${event.bannerId}`} alt="" />}
         <div className="event-hero-text">
           <h1>{event.title}</h1>
-          <p className="meta"><CalendarIcon />{longDate(event.startsAt)}</p>
+          <p className="meta"><CalendarIcon />{event.dateTbd ? eventDate(event) : longDate(event.startsAt)}</p>
         </div>
       </header>
+      <EventNotice event={event} />
       <div className="event-layout">
         <div>
           <div className="facts">
             <div className="fact">
               <CalendarIcon />
-              <div><strong>Quando</strong><span>{dateTime(event.startsAt)}</span></div>
+              <div><strong>Quando</strong><span>{eventDate(event)}</span></div>
             </div>
             <div className="fact">
               <PinIcon />
@@ -64,7 +81,7 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
             {hasHalf && (
               <p className="alert warn">Meia-entrada: apresente na portaria o documento que comprova o benefício.</p>
             )}
-            {event.listEnabled && event.listFreeUntil && (
+            {situation !== "CANCELLED" && event.listEnabled && event.listFreeUntil && (
               <p className="muted small-text">
                 Nomes na lista entram grátis até {dateTime(event.listFreeUntil)}. Depois disso, pagam {money(afterLimit)} na
                 portaria.
@@ -85,7 +102,14 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
             </section>
           )}
         </div>
-        <TicketPicker slug={event.slug} sectors={sectors} max={MAX_TICKETS_PER_ORDER} />
+        {situation === "OPEN" ? (
+          <TicketPicker slug={event.slug} sectors={sectors} max={MAX_TICKETS_PER_ORDER} />
+        ) : (
+          <section className="card picker" id="ingressos">
+            <h2>{SITUATION_LABEL[situation]}</h2>
+            <p className="muted">{salesProblem(event)}</p>
+          </section>
+        )}
       </div>
     </div>
   );

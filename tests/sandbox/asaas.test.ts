@@ -28,13 +28,13 @@ async function order() {
       title: `Evento de teste ${n}`,
       startsAt: new Date(Date.now() + 30 * 86_400_000),
       published: true,
-      sectors: { create: { name: "Pista", lots: { create: { name: "1º lote", position: 1, quantity: 10, prices: { create: { category: "UNISSEX", priceCents: PRICE } } } } } },
+      sectors: { create: { name: "Pista", lots: { create: { name: "1º lote", position: 1, prices: { create: { category: "UNISSEX", priceCents: PRICE, quantity: 10 } } } } } },
     },
-    include: { sectors: { include: { lots: true } } },
+    include: { sectors: { include: { lots: { include: { prices: true } } } } },
   });
   return createReservedOrder(
     { eventId: event.id, buyerName: "Comprador Teste", buyerCpf: "52998224725", buyerEmail: "comprador@example.com", buyerPhone: "31999998888" },
-    [{ lotId: event.sectors[0].lots[0].id, category: "UNISSEX", quantity: 1, unitPriceCents: PRICE }],
+    [{ lotId: event.sectors[0].lots[0].id, priceId: event.sectors[0].lots[0].prices[0].id, category: "UNISSEX", quantity: 1, unitPriceCents: PRICE }],
   );
 }
 

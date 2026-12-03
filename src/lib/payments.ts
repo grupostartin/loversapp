@@ -1,8 +1,8 @@
 // Cobranças: criar, conferir no provedor, liberar o ingresso e devolver dinheiro.
 import type { Payment } from "@/generated/prisma/client";
 import { db } from "./db";
-import { assertReserved, cancelOrder, issueOrder, lockOrder, releaseExpired, Unavailable, UserError } from "./orders";
-import { closingProviders, providerFor, providerNamed, type ChargeRef, type ChargeState, type Method, type RefundOutcome } from "./payment-providers";
+import { assertNotSuspended, assertReserved, cancelOrder, issueOrder, lockOrder, releaseExpired, Unavailable, UserError } from "./orders";
+import { closingProviders, refundingProviders, providerFor, providerNamed, type ChargeRef, type ChargeState, type Method, type RefundOutcome } from "./payment-providers";
 import { withFee } from "./rules";
 
 export const METHOD_LABEL: Record<Method, string> = { PIX: "Pix", CARD: "Cartão" };
@@ -46,6 +46,7 @@ export async function startPayment(orderId: string, method: Method, returnUrl: s
   const { payment, order, reused } = await db.$transaction(async (tx) => {
     const order = await lockOrder(tx, orderId);
     assertReserved(order);
+    await assertNotSuspended(tx, order.eventId);
     if (order.totalCents === 0) throw new UserError("Este pedido não tem valor a pagar.");
     if (order.totalCents !== found.totalCents) throw new UserError("O valor do pedido mudou. Tente de novo.");
 
@@ -294,20 +295,28 @@ export async function reconcile() {
   });
   for (const { id } of unused) await attempt(id, () => closeCharge(id));
 
+  // Só quem estorna por sistema: as devoluções manuais ficam pendentes por dias e ocupariam a fila.
   const untried = await db.payment.findMany({
-    where: { status: "REFUND_PENDING", refundStarted: null, refundError: "" },
+    where: { provider: { in: refundingProviders() }, status: "REFUND_PENDING", refundStarted: null, refundError: "" },
     select: { id: true },
+    orderBy: { createdAt: "asc" },
     take: 50,
   });
   for (const { id } of untried) await attempt(id, () => runRefund(id));
 
   // Devoluções em andamento, ou feitas à mão no painel do provedor.
-  const waiting = await db.payment.findMany({
-    where: { status: "REFUND_PENDING", externalId: { not: null } },
-    select: { id: true },
-    take: 50,
-  });
-  for (const { id } of waiting) await attempt(id, () => syncPayment(id));
+  const waiting = (automatic: boolean) =>
+    db.payment.findMany({
+      where: {
+        provider: automatic ? { in: refundingProviders() } : { notIn: refundingProviders() },
+        status: "REFUND_PENDING",
+        externalId: { not: null },
+      },
+      select: { id: true },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    });
+  for (const { id } of [...(await waiting(true)), ...(await waiting(false))]) await attempt(id, () => syncPayment(id));
 }
 
 async function attempt(id: string, work: () => Promise<unknown>) {

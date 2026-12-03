@@ -2,13 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
+import { EventNotice } from "@/components/EventNotice";
+import { Celebration } from "@/components/ticket/Celebration";
+import { DownloadButton } from "@/components/ticket/DownloadButton";
 import { TicketCard } from "@/components/TicketCard";
 import { requireAccount } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { CATEGORY_LABEL, dateTime, money, ORDER_STATUS_LABEL } from "@/lib/format";
+import { dateTime, lineTitle, money, ORDER_STATUS_LABEL } from "@/lib/format";
 import { releaseExpired, testMode } from "@/lib/orders";
 import { METHOD_LABEL } from "@/lib/payments";
-import { canSeeOrder, canTestPayments, RESERVATION_MINUTES } from "@/lib/rules";
+import { canSeeOrder, canTestPayments, justPaid, RESERVATION_MINUTES } from "@/lib/rules";
+import { ticketArt } from "@/lib/ticket-art";
 import { checkAction, couponAction } from "./actions";
 import { PaymentSection } from "./PaymentSection";
 import { ReservationClock } from "./ReservationClock";
@@ -25,7 +29,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
       event: true,
       coupon: true,
       items: { include: { lot: { include: { sector: true } } } },
-      tickets: { include: { sector: true }, orderBy: { createdAt: "asc" } },
+      tickets: { include: { sector: true, lot: true }, orderBy: { createdAt: "asc" } },
       payments: { orderBy: { createdAt: "desc" } },
     },
   });
@@ -33,6 +37,11 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
 
   const paid = order.payments.find((payment) => payment.status === "PAID");
   const returned = order.payments.filter((payment) => payment.status === "REFUND_PENDING" || payment.status === "REFUNDED");
+  const downloadable = await Promise.all(
+    order.tickets
+      .filter((ticket) => ticket.status === "VALID" && !ticket.checkedInAt)
+      .map((ticket) => ticketArt(ticket, order.event, order.buyerName)),
+  );
 
   return (
     <div className="container medium">
@@ -47,7 +56,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
         {order.items.map((item) => (
           <div className="total-line" key={item.id}>
             <span>
-              {item.quantity}x {item.lot.sector.name} - {item.lot.name} ({CATEGORY_LABEL[item.category]})
+              {item.quantity}x {item.lot.sector.name} - {item.lot.name} · {lineTitle(item)}
             </span>
             <span>{money(item.quantity * item.unitPriceCents)}</span>
           </div>
@@ -78,7 +87,9 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
         </p>
       ))}
 
-      {order.status === "PENDING" && order.reservedUntil && (
+      <EventNotice event={order.event} />
+
+      {order.status === "PENDING" && order.reservedUntil && order.event.status === "ACTIVE" && (
         <>
           <ReservationClock
             until={order.reservedUntil.toISOString()}
@@ -127,12 +138,21 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
         </section>
       )}
 
+      {downloadable.length > 0 && justPaid(order.status, order.paidAt) && (
+        <Celebration orderCode={order.code} eventTitle={order.event.title} tickets={downloadable} />
+      )}
+
       {order.tickets.length > 0 && (
         <>
           {order.status === "PAID" && <p className="alert success">Seus ingressos ficam em &quot;Meus ingressos&quot;, na sua conta.</p>}
+          {downloadable.length > 1 && (
+            <div className="download-all">
+              <DownloadButton tickets={downloadable} label={`Baixar os ${downloadable.length} ingressos (PDF)`} />
+            </div>
+          )}
           <div className="stack" style={{ marginTop: 16 }}>
             {order.tickets.map((ticket) => (
-              <TicketCard key={ticket.id} ticket={ticket} buyerName={order.buyerName} eventTitle={order.event.title} eventDate={order.event.startsAt} />
+              <TicketCard key={ticket.id} ticket={ticket} buyerName={order.buyerName} event={order.event} />
             ))}
           </div>
         </>

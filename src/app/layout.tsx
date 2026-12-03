@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Splash } from "@/components/home/Splash";
+import { SiteExtras } from "@/components/SiteExtras";
 import { SiteHeader } from "@/components/SiteHeader";
 import { currentUser, homeFor } from "@/lib/auth";
 import { testMode } from "@/lib/orders";
@@ -10,6 +11,9 @@ import "@fontsource/sacramento";
 import "./globals.css";
 import "./header.css";
 import "./splash.css";
+import "./extras.css";
+import "./forms.css";
+import "./tickets.css";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +35,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           testMode={testMode()}
         />
         <main>{children}</main>
+        <SiteExtras />
       </body>
     </html>
   );

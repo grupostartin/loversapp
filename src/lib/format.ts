@@ -69,6 +69,10 @@ export function toLocalInput(date: Date | null | undefined): string {
   return new Date(date.getTime() - 3 * 3600_000).toISOString().slice(0, 16);
 }
 
+/** Data do evento, ou o aviso de que a nova data ainda não saiu. */
+export const eventDate = (event: { startsAt: Date; dateTbd: boolean }) =>
+  event.dateTbd ? "Nova data a confirmar" : dateTime(event.startsAt);
+
 export const CATEGORY_LABEL = {
   UNISSEX: "Inteira / Unissex",
   MASCULINO: "Masculino",
@@ -76,6 +80,31 @@ export const CATEGORY_LABEL = {
   MEIA: "Meia-entrada",
   CORTESIA: "Cortesia",
 } as const;
+
+/** Tipos que o admin pode pôr à venda. */
+export const PRICE_CATEGORIES = ["UNISSEX", "MASCULINO", "FEMININO", "MEIA"] as const;
+
+/** Para quem é uma promoção. */
+export const AUDIENCE_LABEL = {
+  UNISSEX: "Sem distinção",
+  MASCULINO: "Masculino",
+  FEMININO: "Feminino",
+  CASAL: "Casal",
+} as const;
+
+type LineName = { name: string; category: keyof typeof CATEGORY_LABEL; people: number; couple: boolean };
+
+/** "2 ingressos · casal", ou vazio no ingresso comum. */
+export function lineDetail(line: LineName): string {
+  if (!line.name) return "";
+  const who = line.couple ? "casal" : line.category === "UNISSEX" ? "" : CATEGORY_LABEL[line.category].toLowerCase();
+  return [`${line.people} ingressos`, who].filter(Boolean).join(" · ");
+}
+
+export const lineLabel = (line: LineName) => line.name || CATEGORY_LABEL[line.category];
+
+/** Nome completo em uma linha só: "Masculino" ou "Lote Duplo (2 ingressos · casal)". */
+export const lineTitle = (line: LineName) => (line.name ? `${line.name} (${lineDetail(line)})` : CATEGORY_LABEL[line.category]);
 
 export const LOT_MODE_LABEL = {
   QUANTITY_OR_DATE: "Quantidade ou data (o que vier primeiro)",

@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { dateTime } from "@/lib/format";
+import { eventDate } from "@/lib/format";
 
 export const metadata = { title: "Portaria" };
 
 export default async function Door() {
   const user = await requireRole("ADMIN", "DOOR");
   const events = await db.event.findMany({
-    where: { startsAt: { gte: new Date(Date.now() - 36 * 3600_000) } },
+    where: { status: { not: "CANCELLED" }, startsAt: { gte: new Date(Date.now() - 36 * 3600_000) } },
     orderBy: { startsAt: "asc" },
   });
   return (
@@ -26,7 +26,7 @@ export default async function Door() {
             <span>
               <strong>{event.title}</strong>
               <br />
-              <span className="muted small-text">{dateTime(event.startsAt)}</span>
+              <span className="muted small-text">{eventDate(event)}</span>
             </span>
             <span className="btn">Abrir portaria</span>
           </a>

@@ -20,6 +20,12 @@ enum LotMode {
   MANUAL
 }
 
+enum EventStatus {
+  ACTIVE
+  POSTPONED
+  CANCELLED
+}
+
 enum TicketCategory {
   UNISSEX
   MASCULINO
@@ -88,6 +94,7 @@ model User {
   role         Role      @default(CUSTOMER)
   active       Boolean   @default(true)
   createdAt    DateTime  @default(now())
+  termsAcceptedAt DateTime? // quando aceitou os termos no cadastro
   promoter     Promoter?
   sessions     Session[]
   resets       PasswordReset[]
@@ -138,6 +145,10 @@ model Event {
   city        String   @default("")
   startsAt    DateTime
   published   Boolean  @default(false)
+  salesEndAt  DateTime? // vazio = 12 h depois do início
+  status      EventStatus @default(ACTIVE)
+  dateTbd     Boolean  @default(false) // adiado e ainda sem nova data
+  statusNote  String   @default("") // recado aos compradores sobre adiamento ou cancelamento
   bannerId    String?
   createdAt   DateTime @default(now())
 
@@ -184,9 +195,6 @@ model Lot {
   sector     Sector      @relation(fields: [sectorId], references: [id], onDelete: Cascade)
   name       String
   position   Int         @default(0)
-  quantity   Int
-  sold       Int         @default(0)
-  reserved   Int         @default(0) // presos em pedidos aguardando pagamento
   startsAt   DateTime?
   endsAt     DateTime?
   manualOpen Boolean     @default(false)
@@ -196,14 +204,24 @@ model Lot {
   tickets    Ticket[]
 }
 
+// Um ingresso à venda dentro do lote, com estoque próprio: um tipo comum ou uma promoção
+// (um preço só que dá mais de um ingresso, como o "Lote Duplo").
 model LotPrice {
   id         String         @id @default(cuid())
   lotId      String
   lot        Lot            @relation(fields: [lotId], references: [id], onDelete: Cascade)
-  category   TicketCategory
-  priceCents Int
+  category   TicketCategory // na promoção, para quem é (UNISSEX = sem distinção, também no casal)
+  priceCents Int // preço de uma unidade (a promoção inteira)
+  name       String         @default("") // preenchido só na promoção
+  people     Int            @default(1) // ingressos que cada unidade entrega
+  couple     Boolean        @default(false) // um masculino e um feminino
+  quantity   Int // em unidades
+  sold       Int            @default(0)
+  reserved   Int            @default(0) // presos em pedidos aguardando pagamento
+  position   Int            @default(0)
+  items      OrderItem[]
 
-  @@unique([lotId, category])
+  @@index([lotId])
 }
 
 model Coupon {
@@ -297,8 +315,14 @@ model OrderItem {
   order          Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
   lotId          String
   lot            Lot            @relation(fields: [lotId], references: [id])
+  priceId        String
+  price          LotPrice       @relation(fields: [priceId], references: [id])
   category       TicketCategory
-  quantity       Int
+  // Cópia do que foi comprado: editar a promoção depois não muda pedidos antigos.
+  name           String         @default("")
+  people         Int            @default(1)
+  couple         Boolean        @default(false)
+  quantity       Int // em unidades; ingressos = quantity * people
   unitPriceCents Int
   // Um item por ingresso: { name, birthDate, cpf? }. O cpf só vai no ingresso de quem compra.
   holders        Json           @default("[]")

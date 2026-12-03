@@ -14,7 +14,7 @@ import {
 } from "../../src/lib/orders";
 import { providerFor, simulatePayment, simulateRefundFailure, simulateRefundWait } from "../../src/lib/payment-providers";
 import { cancelAndRefund, finishRefund, reconcile, runRefund, startPayment, syncPayment } from "../../src/lib/payments";
-import { activeLot } from "../../src/lib/rules";
+import { linesOnSale } from "../../src/lib/rules";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
 if (url.hostname !== "127.0.0.1" || url.pathname !== "/teste") throw new Error("Use npm run test:db (banco descartável).");
@@ -39,8 +39,7 @@ async function event(...quantities: number[]) {
             create: quantities.map((quantity, index) => ({
               name: `${index + 1}º lote`,
               position: index + 1,
-              quantity,
-              prices: { create: { category: "UNISSEX", priceCents: 5000 + index * 1000 } },
+              prices: { create: { category: "UNISSEX", priceCents: 5000 + index * 1000, quantity } },
             })),
           },
         },
@@ -56,13 +55,14 @@ type TestEvent = Awaited<ReturnType<typeof event>>;
 const order = (at: TestEvent, quantity = 1, extra: { userId?: string } = {}) =>
   createReservedOrder(
     { eventId: at.id, buyerName: "Ana Teste", buyerCpf: "52998224725", buyerEmail: "ana@example.com", buyerPhone: "31999998888", ...extra },
-    [{ lotId: at.lots[0].id, category: "UNISSEX", quantity, unitPriceCents: 5000 }],
+    [{ lotId: at.lots[0].id, priceId: at.lots[0].prices[0].id, category: "UNISSEX", quantity, unitPriceCents: 5000 }],
   );
 
 const coupon = (data: { value: number; maxUses?: number }) =>
   db.coupon.create({ data: { code: `CUPOM${++serial}`, type: "PERCENT", ...data } });
 
-const lotOf = (at: TestEvent, index = 0) => db.lot.findUniqueOrThrow({ where: { id: at.lots[index].id } });
+/** Estoque do ingresso único de cada lote. */
+const lotOf = (at: TestEvent, index = 0) => db.lotPrice.findUniqueOrThrow({ where: { id: at.lots[index].prices[0].id } });
 const orderOf = (id: string) => db.order.findUniqueOrThrow({ where: { id }, include: { tickets: true, payments: true } });
 const paymentOf = (id: string) => db.payment.findUniqueOrThrow({ where: { id } });
 const cashOf = async (orderId: string) =>
@@ -99,10 +99,10 @@ test("compras ao mesmo tempo não passam da quantidade do lote", async () => {
 test("lote todo reservado abre o seguinte; a reserva vencida devolve o anterior", async () => {
   const at = await event(2, 10);
   const first = await order(at, 2);
-  const lots = () => db.lot.findMany({ where: { sectorId: at.sectorId } });
-  assert.equal(activeLot(await lots(), "QUANTITY")?.id, at.lots[1].id);
+  const selling = async () => linesOnSale(await db.lot.findMany({ where: { sectorId: at.sectorId }, include: { prices: true } }), "QUANTITY")[0]?.lot.id;
+  assert.equal(await selling(), at.lots[1].id);
   await expire(first.id);
-  assert.equal(activeLot(await lots(), "QUANTITY")?.id, at.lots[0].id);
+  assert.equal(await selling(), at.lots[0].id);
   assert.equal((await orderOf(first.id)).status, "EXPIRED");
   assert.equal((await lotOf(at)).reserved, 0);
   const selection = await resolveSelection(at.id, [{ priceId: at.lots[0].prices[0].id, quantity: 2 }]);

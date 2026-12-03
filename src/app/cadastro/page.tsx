@@ -16,7 +16,14 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
           {next && <input type="hidden" name="next" value={next} />}
           <label>Nome completo<input name="name" required autoComplete="name" /></label>
           <label>E-mail<input name="email" type="email" required autoComplete="email" /></label>
-          <label>Senha (mínimo 8 caracteres)<input name="password" type="password" required minLength={8} autoComplete="new-password" /></label>
+          <label>Senha<input name="password" type="password" required minLength={8} autoComplete="new-password" placeholder="mínimo 8 caracteres" /></label>
+          <label className="check terms">
+            <input type="checkbox" name="terms" required />
+            <span>
+              Li e aceito os <Link href="/termos" target="_blank"><u>Termos de uso</u></Link> e a{" "}
+              <Link href="/privacidade" target="_blank"><u>Política de privacidade</u></Link>.
+            </span>
+          </label>
           <button className="btn block">Criar conta</button>
         </div>
       </ActionForm>

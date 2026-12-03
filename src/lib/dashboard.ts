@@ -2,6 +2,7 @@
 // As somas e contagens são feitas pelo banco: o tempo não cresce com o número de ingressos.
 import { change, dailySeries, yearSeries } from "./dashboard-math";
 import { db } from "./db";
+import { ticketTotals } from "./rules";
 
 const DAY = 86_400_000;
 
@@ -60,10 +61,10 @@ export async function dashboardData(now = new Date()) {
         select: { id: true, buyerName: true, createdAt: true, status: true, totalCents: true, event: { select: { title: true } } },
       }),
       db.event.findMany({
-        where: { startsAt: { gte: new Date(now.getTime() - 12 * 3600_000) } },
+        where: { status: { not: "CANCELLED" }, startsAt: { gte: new Date(now.getTime() - 12 * 3600_000) } },
         orderBy: { startsAt: "asc" },
         take: 4,
-        select: { id: true, title: true, startsAt: true, published: true, sectors: { select: { lots: { select: { sold: true, quantity: true } } } } },
+        select: { id: true, title: true, startsAt: true, published: true, sectors: { select: { lots: { select: { prices: true } } } } },
       }),
       db.event.count({ where: { published: true } }),
       db.order.count({ where: { status: "PENDING" } }),
@@ -120,8 +121,7 @@ export async function dashboardData(now = new Date()) {
         title: event.title,
         startsAt: event.startsAt,
         published: event.published,
-        sold: lots.reduce((sum, lot) => sum + lot.sold, 0),
-        capacity: lots.reduce((sum, lot) => sum + lot.quantity, 0),
+        ...ticketTotals(lots),
         daysLeft: Math.max(0, Math.ceil((event.startsAt.getTime() - now.getTime()) / DAY)),
       };
     }),

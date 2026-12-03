@@ -32,7 +32,8 @@ export async function createOrder(eventId: string, _state: FormState, data: Form
     await releaseUserReservations(user.id, eventId);
     const items = await resolveSelection(eventId, selection);
     const people = buildHolders(
-      items,
+      // Uma promoção pede um participante para cada ingresso que entrega.
+      items.map((item) => ({ priceId: item.priceId, quantity: item.quantity * item.people })),
       { name, cpf, birthDate: field(data, "birthDate", 10) },
       field(data, "mine", 80),
       (key) => field(data, key, 120),
@@ -44,7 +45,7 @@ export async function createOrder(eventId: string, _state: FormState, data: Form
 
     const order = await createReservedOrder(
       { eventId, userId: user.id, promoterId: promoter?.id, buyerName: name, buyerCpf: cpf, buyerEmail: email, buyerPhone: phone },
-      items.map(({ label: _label, priceId, ...item }) => ({ ...item, holders: people.holders[priceId] })),
+      items.map(({ label: _label, ...item }) => ({ ...item, holders: people.holders[item.priceId] })),
     );
     redirect(`/pedido/${order.code}`);
   });

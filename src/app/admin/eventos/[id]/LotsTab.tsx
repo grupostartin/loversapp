@@ -1,10 +1,11 @@
 import { ActionForm } from "@/components/ActionForm";
 import { Modal } from "@/components/Modal";
 import type { Lot, LotPrice, Sector } from "@/generated/prisma/client";
-import { CATEGORY_LABEL, dateTime, LOT_MODE_LABEL, money } from "@/lib/format";
-import { lotStatus, type LotStatus } from "@/lib/rules";
+import { centsToInput, dateTime, lineDetail, lineLabel, LOT_MODE_LABEL, money, toLocalInput } from "@/lib/format";
+import { lineStatus, lotStatus, ticketTotals, type LineStatus, type LotStatus } from "@/lib/rules";
 import { deleteSector, lotCommand, saveLot, saveSector } from "../actions";
-import { LotFields } from "../LotFields";
+import { emptyLot, type LotDraft } from "../lot-draft";
+import { LotEditor } from "../LotEditor";
 
 type FullLot = Lot & { prices: LotPrice[] };
 type FullSector = Sector & { lots: FullLot[] };
@@ -19,10 +20,17 @@ const STATUS: Record<LotStatus, [string, string]> = {
   CLOSED: ["Encerrado", "brand"],
 };
 
+const LINE_STATUS: Record<LineStatus, [string, string]> = {
+  ACTIVE: ["À venda", "ok"],
+  WAITING: ["Aguardando", ""],
+  SOLD_OUT: ["Esgotado", "brand"],
+  HELD: ["Reservado", "warn"],
+};
+
 function SectorFields({ sector }: { sector?: Sector }) {
   return (
-    <div className="form-grid">
-      <label>Nome do setor<input name="name" required defaultValue={sector?.name} placeholder="Pista, VIP, Camarote..." /></label>
+    <div className="form-stack">
+      <label>Nome do setor<input name="name" required maxLength={60} defaultValue={sector?.name} placeholder="Pista, VIP, Camarote..." /></label>
       <label>
         Virada de lote
         <select name="lotMode" defaultValue={sector?.lotMode ?? "QUANTITY_OR_DATE"}>
@@ -30,18 +38,39 @@ function SectorFields({ sector }: { sector?: Sector }) {
             <option key={value} value={value}>{label}</option>
           ))}
         </select>
+        <span className="field-hint">Cada ingresso vira sozinho quando acaba.</span>
       </label>
-      <label className="full">
-        Descrição / o que está incluso
-        <textarea name="description" rows={2} defaultValue={sector?.description} />
+      <label>
+        O que está incluso <small>opcional</small>
+        <textarea name="description" rows={3} defaultValue={sector?.description} />
       </label>
     </div>
   );
 }
 
+const draft = (lot: FullLot): LotDraft => ({
+  name: lot.name,
+  startsAt: toLocalInput(lot.startsAt),
+  endsAt: toLocalInput(lot.endsAt),
+  lines: lot.prices.map((line, key) => ({
+    key,
+    id: line.id,
+    promo: Boolean(line.name),
+    category: line.couple ? "CASAL" : line.category,
+    name: line.name,
+    people: String(line.name ? line.people : 2),
+    price: centsToInput(line.priceCents),
+    quantity: String(line.quantity),
+    taken: line.sold + line.reserved,
+  })),
+});
+
+/** Muda quando o que foi salvo muda: o editor recomeça com os valores novos. */
+const version = (lot: FullLot) =>
+  [lot.name, lot.startsAt?.getTime(), lot.endsAt?.getTime(), ...lot.prices.map((p) => `${p.id}:${p.name}:${p.priceCents}:${p.quantity}`)].join("|");
+
 const period = (lot: FullLot) =>
-  [lot.startsAt && `de ${dateTime(lot.startsAt)}`, lot.endsAt && `até ${dateTime(lot.endsAt)}`].filter(Boolean).join(" ") ||
-  "sem datas definidas";
+  [lot.startsAt && `de ${dateTime(lot.startsAt)}`, lot.endsAt && `até ${dateTime(lot.endsAt)}`].filter(Boolean).join(" ");
 
 export function LotsTab({ eventId, sectors }: { eventId: string; sectors: FullSector[] }) {
   return (
@@ -51,7 +80,7 @@ export function LotsTab({ eventId, sectors }: { eventId: string; sectors: FullSe
         <Modal label="+ Novo setor" title="Novo setor">
           <ActionForm action={saveSector.bind(null, eventId, null)} resetOnSuccess>
             <SectorFields />
-            <button className="btn block" style={{ marginTop: 14 }}>Criar setor</button>
+            <div className="form-actions"><button className="btn">Criar setor</button></div>
           </ActionForm>
         </Modal>
       </div>
@@ -60,22 +89,22 @@ export function LotsTab({ eventId, sectors }: { eventId: string; sectors: FullSe
           <div className="sector-head">
             <div>
               <h2>{sector.name}</h2>
-              <span className="badge">{LOT_MODE_LABEL[sector.lotMode]}</span>
+              <span className="muted small-text">Virada: {LOT_MODE_LABEL[sector.lotMode].toLowerCase()}</span>
             </div>
             <div className="row">
-              <Modal label="Editar setor" title={`Editar ${sector.name}`} className="btn secondary small">
+              <Modal label="Editar setor" title="Editar setor" className="btn secondary small">
                 <ActionForm action={saveSector.bind(null, eventId, sector.id)}>
                   <SectorFields sector={sector} />
-                  <button className="btn block" style={{ marginTop: 14 }}>Salvar setor</button>
+                  <div className="form-actions"><button className="btn">Salvar setor</button></div>
                 </ActionForm>
                 <ActionForm action={deleteSector.bind(null, eventId, sector.id)} confirm={`Excluir o setor ${sector.name}?`}>
-                  <button className="btn secondary block" style={{ marginTop: 10 }}>Excluir setor</button>
+                  <button className="text-btn danger">Excluir setor</button>
                 </ActionForm>
               </Modal>
               <Modal label="+ Lote" title={`Novo lote em ${sector.name}`} className="btn small">
-                <ActionForm action={saveLot.bind(null, sector.id, null)} resetOnSuccess>
-                  <LotFields />
-                  <button className="btn block" style={{ marginTop: 14 }}>Adicionar lote</button>
+                <ActionForm action={saveLot.bind(null, sector.id, null)}>
+                  <LotEditor key={sector.lots.length} initial={emptyLot(`${sector.lots.length + 1}º lote`)} />
+                  <div className="form-actions"><button className="btn">Adicionar lote</button></div>
                 </ActionForm>
               </Modal>
             </div>
@@ -86,28 +115,41 @@ export function LotsTab({ eventId, sectors }: { eventId: string; sectors: FullSe
             {sector.lots.map((lot) => {
               const status = lotStatus(lot, sector.lots, sector.lotMode);
               const [label, tone] = STATUS[status];
+              const totals = ticketTotals([lot]);
               return (
                 <div key={lot.id} className={`lot ${status === "ACTIVE" ? "active" : ""}`}>
                   <div className="row between">
                     <strong>{lot.name}</strong>
                     <span className={`badge ${tone}`}>{label}</span>
                   </div>
-                  <div className="meter" role="img" aria-label={`${lot.sold} de ${lot.quantity} vendidos`}>
-                    <i style={{ width: `${Math.min(100, (lot.sold / lot.quantity) * 100)}%` }} />
-                  </div>
                   <p className="muted small-text">
-                    {lot.sold} de {lot.quantity} vendidos{lot.reserved > 0 && ` · ${lot.reserved} reservado${lot.reserved > 1 ? "s" : ""}`} · {period(lot)}
+                    {totals.sold} de {totals.capacity} ingressos{totals.reserved > 0 && ` · ${totals.reserved} reservado(s)`}
+                    {period(lot) && ` · ${period(lot)}`}
                   </p>
-                  <ul className="price-chips">
-                    {lot.prices.map((p) => (
-                      <li key={p.id}>{CATEGORY_LABEL[p.category]} <b>{money(p.priceCents)}</b></li>
-                    ))}
+                  <ul className="lot-lines">
+                    {lot.prices.map((line) => {
+                      const [text, color] = LINE_STATUS[lineStatus(line, sector.lots, sector.lotMode)];
+                      return (
+                        <li key={line.id}>
+                          <div>
+                            <strong>{lineLabel(line)}</strong>
+                            {line.name && <small>{lineDetail(line)}</small>}
+                          </div>
+                          <b>{money(line.priceCents)}</b>
+                          <div className="meter" role="img" aria-label={`${line.sold} de ${line.quantity} vendidos`}>
+                            <i style={{ width: `${line.quantity ? Math.min(100, (line.sold / line.quantity) * 100) : 0}%` }} />
+                          </div>
+                          <small>{line.sold} de {line.quantity}{line.name ? " promoções" : ""}{line.reserved > 0 && ` · ${line.reserved} reserv.`}</small>
+                          <span className={`badge ${color}`}>{text}</span>
+                        </li>
+                      );
+                    })}
                   </ul>
                   <div className="row">
                     <Modal label="Editar lote" title={`Editar ${lot.name}`} className="btn secondary small">
                       <ActionForm action={saveLot.bind(null, sector.id, lot.id)}>
-                        <LotFields lot={lot} />
-                        <button className="btn block" style={{ marginTop: 14 }}>Salvar lote</button>
+                        <LotEditor key={version(lot)} initial={draft(lot)} />
+                        <div className="form-actions"><button className="btn">Salvar lote</button></div>
                       </ActionForm>
                     </Modal>
                     <ActionForm action={lotCommand.bind(null, lot.id)}>
@@ -122,7 +164,7 @@ export function LotsTab({ eventId, sectors }: { eventId: string; sectors: FullSe
                             {status === "ACTIVE" ? "Encerrar e virar lote" : "Encerrar"}
                           </button>
                         )}
-                        {lot.sold === 0 && (
+                        {totals.sold === 0 && (
                           <button className="btn secondary small" name="command" value="delete">Excluir</button>
                         )}
                       </div>

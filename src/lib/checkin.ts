@@ -102,6 +102,8 @@ export async function checkIn(
       const entry = await tx.guestListEntry.findUnique({ where: { id: targetId }, include: { event: true } });
       if (!entry || entry.eventId !== eventId) {
         outcome = { clientId, result: "INVALID", message: "Nome não está mais na lista." };
+      } else if (entry.event.status === "CANCELLED") {
+        outcome = { clientId, result: "INVALID", name: entry.name, message: "Evento cancelado." };
       } else {
         const due = listAmountDue(entry.event, scannedAt);
         const claimed = await tx.guestListEntry.updateMany({

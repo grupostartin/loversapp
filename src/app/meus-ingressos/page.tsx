@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { requireAccount } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { dateTime, ORDER_STATUS_LABEL } from "@/lib/format";
+import { eventDate, ORDER_STATUS_LABEL } from "@/lib/format";
+import { SITUATION_LABEL } from "@/lib/rules";
 
 export const metadata = { title: "Meus ingressos" };
 
@@ -26,7 +27,8 @@ export default async function MyTickets() {
               <strong>{order.event.title}</strong>
               <br />
               <span className="muted small-text">
-                {dateTime(order.event.startsAt)} · {ORDER_STATUS_LABEL[order.status]}
+                {eventDate(order.event)} · {ORDER_STATUS_LABEL[order.status]}
+                {order.event.status !== "ACTIVE" && ` · Evento ${SITUATION_LABEL[order.event.status].toLowerCase()}`}
               </span>
             </span>
             <span className="btn small">Abrir</span>

@@ -3,8 +3,9 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
 import { requireAccount } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { CATEGORY_LABEL, money } from "@/lib/format";
+import { CATEGORY_LABEL, lineTitle, money } from "@/lib/format";
 import { resolveSelection, UserError } from "@/lib/orders";
+import { seatCategory } from "@/lib/rules";
 import { createOrder } from "./actions";
 import { TicketHolders } from "./TicketHolders";
 
@@ -39,9 +40,9 @@ export default async function Checkout({
   }
   const total = items.reduce((sum, i) => sum + i.quantity * i.unitPriceCents, 0);
   const tickets = items.flatMap((item) =>
-    Array.from({ length: item.quantity }, (_, n) => ({
+    Array.from({ length: item.quantity * item.people }, (_, n) => ({
       key: `${item.priceId}_${n}`,
-      label: `${item.label} (${CATEGORY_LABEL[item.category]})`,
+      label: [item.label, CATEGORY_LABEL[seatCategory(item, n)], item.name].filter(Boolean).join(" · "),
     })),
   );
 
@@ -50,9 +51,10 @@ export default async function Checkout({
       <section className="card">
         <h1>{event.title}</h1>
         {items.map((item) => (
-          <div className="total-line" key={`${item.lotId}-${item.category}`}>
+          <div className="total-line" key={item.priceId}>
             <span>
-              {item.quantity}x {item.label} ({CATEGORY_LABEL[item.category]})
+              {item.quantity}x {lineTitle(item)}
+              <small className="muted"> {item.label}</small>
             </span>
             <span>{money(item.quantity * item.unitPriceCents)}</span>
           </div>
@@ -82,6 +84,12 @@ export default async function Checkout({
               <input key={s.priceId} type="hidden" name={`q_${s.priceId}`} value={s.quantity} />
             ))}
           <p className="muted small-text" style={{ marginTop: 14 }}>O cupom de desconto é aplicado no próximo passo.</p>
+          <p className="muted small-text">
+            Ao continuar, você concorda com os <Link href="/termos" target="_blank"><u>Termos de uso</u></Link>, a{" "}
+            <Link href="/privacidade" target="_blank"><u>Política de privacidade</u></Link> e a{" "}
+            <Link href="/reembolso" target="_blank"><u>Política de reembolso</u></Link>. Informe os dados de acompanhantes
+            só com o conhecimento deles ou, se forem menores, dos responsáveis.
+          </p>
           <button className="btn block">Continuar para o pagamento</button>
         </ActionForm>
       </section>

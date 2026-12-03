@@ -19,10 +19,8 @@ export function CustomerReset({ minutes }: { minutes: number }) {
           startTransition(() => dispatch(data));
         }}
       >
-        <div className="stack">
-          <label>E-mail da conta<input name="email" type="email" required autoComplete="off" /></label>
-          <button className="btn block" disabled={pending}>Gerar link</button>
-        </div>
+        <label>E-mail da conta<input name="email" type="email" required autoComplete="off" /></label>
+        <div className="form-actions"><button className="btn" disabled={pending}>Gerar link</button></div>
       </form>
       {state.error && <p className="alert error" role="alert">{state.error}</p>}
       {result && (

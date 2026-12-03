@@ -2,33 +2,47 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fromLocalInput, parseMoney, toLocalInput } from "../src/lib/format";
 import {
-  activeLot,
   ageOn,
   buildHolders,
   canSeeOrder,
   canTestPayments,
+  canWithdraw,
+  eventSituation,
+  justPaid,
   safeNext,
   maskCpf,
   parseBirthDate,
   couponProblem,
   discountCents,
   isValidCpf,
+  linesOnSale,
   listAmountDue,
   lotStatus,
   searchableName,
+  seatCategory,
+  ticketTotals,
   withFee,
+  type LineLike,
   type LotLike,
 } from "../src/lib/rules";
 
-const lot = (position: number, extra: Partial<LotLike> = {}): LotLike => ({
-  position,
-  quantity: 10,
-  sold: 0,
-  endsAt: null,
-  manualOpen: false,
-  closed: false,
-  ...extra,
-});
+const line = (extra: Partial<LineLike> = {}): LineLike => ({ category: "UNISSEX", quantity: 10, sold: 0, ...extra });
+const lot = (position: number, extra: Partial<LotLike> & Partial<LineLike> = {}): LotLike => {
+  const { sold, reserved, quantity, category, prices, ...rest } = extra;
+  return {
+    position,
+    endsAt: null,
+    manualOpen: false,
+    closed: false,
+    prices: prices ?? [line(JSON.parse(JSON.stringify({ sold, reserved, quantity, category })))],
+    ...rest,
+  };
+};
+/** Primeiro lote com algo à venda. */
+const activeLot = (lots: LotLike[], mode: "QUANTITY" | "MANUAL" | "QUANTITY_OR_DATE", at: Date) => linesOnSale(lots, mode, at)[0]?.lot ?? null;
+/** "1:MASCULINO" para cada ingresso à venda. */
+const selling = (lots: LotLike[], mode: "QUANTITY" | "MANUAL" | "QUANTITY_OR_DATE", at: Date) =>
+  linesOnSale(lots, mode, at).map((sale) => `${sale.lot.position}:${sale.line.name || sale.line.category}`);
 const now = new Date("2026-12-01T12:00:00Z");
 const past = new Date("2026-11-30T12:00:00Z");
 
@@ -99,9 +113,8 @@ test("dinheiro e horário de Brasília", () => {
 
 test("lote com início futuro fica programado e nenhum lote posterior passa na frente", () => {
   const now = new Date("2026-11-27T12:00:00Z");
-  const base = { quantity: 10, sold: 0, endsAt: null, manualOpen: false, closed: false };
-  const first = { ...base, position: 1, startsAt: new Date("2026-11-28T12:00:00Z") };
-  const second = { ...base, position: 2, startsAt: null };
+  const first = lot(1, { startsAt: new Date("2026-11-28T12:00:00Z") });
+  const second = lot(2);
   assert.equal(activeLot([first, second], "QUANTITY_OR_DATE", now), null);
   assert.equal(lotStatus(first, [first, second], "QUANTITY_OR_DATE", now), "SCHEDULED");
   assert.equal(activeLot([first, second], "QUANTITY_OR_DATE", new Date("2026-11-29T00:00:00Z")), first);
@@ -184,4 +197,64 @@ test("pagamento de teste em site publicado é só do administrador", () => {
   assert.equal(canTestPayments("CUSTOMER"), false);
   assert.equal(canTestPayments("CUSTOMER", "http://localhost:3000"), true);
   assert.equal(canTestPayments("CUSTOMER", "https://localhost.exemplo.test"), false);
+});
+
+test("situação do evento segue o fim das vendas escolhido ou 12 h depois do início", () => {
+  const startsAt = new Date("2027-01-10T22:00:00-03:00");
+  const at = (hours: number) => new Date(startsAt.getTime() + hours * 3600_000);
+  const base = { status: "ACTIVE" as const, startsAt, salesEndAt: null };
+  assert.equal(eventSituation(base, at(11)), "OPEN");
+  assert.equal(eventSituation(base, at(12)), "FINISHED");
+  assert.equal(eventSituation({ ...base, salesEndAt: at(-2) }, at(-3)), "OPEN");
+  assert.equal(eventSituation({ ...base, salesEndAt: at(-2) }, at(-1)), "CLOSED");
+  assert.equal(eventSituation({ ...base, salesEndAt: at(-2) }, at(13)), "FINISHED");
+  assert.equal(eventSituation({ ...base, salesEndAt: at(30) }, at(20)), "OPEN");
+  assert.equal(eventSituation({ ...base, status: "POSTPONED" }, at(100)), "POSTPONED");
+  assert.equal(eventSituation({ ...base, status: "CANCELLED" }, at(-100)), "CANCELLED");
+});
+
+test("desistência vale por 7 dias e até 48 h antes do evento", () => {
+  const paid = new Date("2027-01-01T12:00:00Z");
+  const after = (days: number) => new Date(paid.getTime() + days * 86_400_000);
+  assert.equal(canWithdraw(paid, after(30), after(7)), true);
+  assert.equal(canWithdraw(paid, after(30), after(8)), false);
+  assert.equal(canWithdraw(paid, after(5), after(3)), true);
+  assert.equal(canWithdraw(paid, after(5), after(3.5)), false);
+});
+
+test("cada ingresso vira de lote sozinho", () => {
+  const both = (f: number) => [line({ category: "MASCULINO" }), line({ category: "FEMININO", sold: f })];
+  const lots = [lot(1, { prices: both(10) }), lot(2, { prices: both(0) })];
+  assert.deepEqual(selling(lots, "QUANTITY", now), ["1:MASCULINO", "2:FEMININO"]);
+  assert.equal(lotStatus(lots[0], lots, "QUANTITY", now), "ACTIVE");
+  assert.equal(lotStatus(lots[1], lots, "QUANTITY", now), "ACTIVE");
+});
+
+test("ingresso que o lote anterior não tem espera ele acabar", () => {
+  const first = lot(1, { prices: [line({ category: "MASCULINO" })] });
+  const next = lot(2, { prices: [line({ category: "MASCULINO" }), line({ category: "MEIA" })] });
+  assert.deepEqual(selling([first, next], "QUANTITY", now), ["1:MASCULINO"]);
+  first.prices[0].sold = 10;
+  assert.deepEqual(selling([first, next], "QUANTITY", now), ["2:MASCULINO", "2:MEIA"]);
+});
+
+test("promoção tem estoque próprio e vira pelo nome", () => {
+  const duo = (sold: number) => line({ name: "Lote Duplo", people: 2, quantity: 5, sold });
+  const lots = [lot(1, { prices: [line(), duo(5)] }), lot(2, { prices: [line(), duo(0)] })];
+  assert.deepEqual(selling(lots, "QUANTITY", now), ["1:UNISSEX", "2:Lote Duplo"]);
+});
+
+test("totais contam pessoas, e o casal é um de cada", () => {
+  const lots = [lot(1, { prices: [line({ sold: 3 }), line({ name: "Casal", people: 2, couple: true, quantity: 5, sold: 2, reserved: 1 })] })];
+  assert.deepEqual(ticketTotals(lots), { capacity: 20, sold: 7, reserved: 2 });
+  assert.deepEqual([0, 1].map((n) => seatCategory({ category: "UNISSEX", couple: true }, n)), ["MASCULINO", "FEMININO"]);
+  assert.equal(seatCategory({ category: "FEMININO" }, 1), "FEMININO");
+});
+
+test("a festa da compra só aparece logo depois do pagamento", () => {
+  const paidAt = new Date("2026-12-03T12:00:00Z");
+  assert.equal(justPaid("PAID", paidAt, new Date("2026-12-03T12:14:00Z")), true);
+  assert.equal(justPaid("PAID", paidAt, new Date("2026-12-03T12:16:00Z")), false);
+  assert.equal(justPaid("PENDING", paidAt, paidAt), false);
+  assert.equal(justPaid("PAID", null, paidAt), false);
 });

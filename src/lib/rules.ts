@@ -3,48 +3,99 @@
 export type LotModeName = "QUANTITY_OR_DATE" | "QUANTITY" | "MANUAL";
 export type DiscountTypeName = "PERCENT" | "FIXED";
 
-export interface LotLike {
-  position: number;
-  quantity: number;
+/** Um ingresso à venda dentro de um lote: um tipo comum ou uma promoção. Cada um tem o próprio estoque. */
+export interface LineLike {
+  category: string;
+  name?: string; // preenchido só na promoção
+  people?: number; // ingressos por unidade
+  couple?: boolean;
+  quantity: number; // em unidades
   sold: number;
   reserved?: number; // presos em pedidos aguardando pagamento
+}
+
+export interface LotLike<L extends LineLike = LineLike> {
+  position: number;
   startsAt?: Date | null;
   endsAt: Date | null;
   manualOpen: boolean;
   closed: boolean;
+  prices: L[];
 }
 
 export type LotStatus = "ACTIVE" | "WAITING" | "SCHEDULED" | "SOLD_OUT" | "HELD" | "EXPIRED" | "CLOSED";
+export type LineStatus = "ACTIVE" | "SOLD_OUT" | "HELD" | "WAITING";
 
-/** Quantos ainda podem ser comprados: o que está reservado conta como ocupado. */
-export const lotFree = (lot: LotLike) => Math.max(0, lot.quantity - lot.sold - (lot.reserved ?? 0));
+/** Quantas unidades ainda podem ser compradas: o que está reservado conta como ocupado. */
+export const lineFree = (line: LineLike) => Math.max(0, line.quantity - line.sold - (line.reserved ?? 0));
 
-function isAvailable(lot: LotLike, mode: LotModeName, now: Date): boolean {
-  if (lot.closed || lotFree(lot) === 0) return false;
+/** O mesmo ingresso em lotes diferentes. É por aqui que cada um vira de lote sozinho. */
+export const lineKey = (line: LineLike) =>
+  line.name ? `${searchableName(line.name)}|${line.couple ? "CASAL" : line.category}|${line.people ?? 1}` : line.category;
+
+/** Lote em condição de vender, sem olhar o estoque nem a data de início. */
+function lotOpen(lot: LotLike, mode: LotModeName, now: Date): boolean {
+  if (lot.closed) return false;
   if (mode === "MANUAL") return lot.manualOpen;
-  if (mode === "QUANTITY_OR_DATE" && lot.endsAt && now >= lot.endsAt) return false;
-  return true;
+  return !(mode === "QUANTITY_OR_DATE" && lot.endsAt && now >= lot.endsAt);
 }
 
 const notStarted = (lot: LotLike, now: Date) => Boolean(lot.startsAt && now < lot.startsAt);
 
-/** Lote que está à venda agora em um setor (ou null se não houver). */
-export function activeLot<T extends LotLike>(lots: T[], mode: LotModeName, now = new Date()): T | null {
+/**
+ * O que está à venda agora em um setor. Cada ingresso vira de lote sozinho: o de um lote posterior
+ * só abre quando o mesmo ingresso acabou nos anteriores. Um ingresso que o lote anterior não tem
+ * espera aquele lote inteiro acabar.
+ */
+export function linesOnSale<T extends LotLike>(lots: T[], mode: LotModeName, now = new Date()) {
   const sorted = [...lots].sort((a, b) => a.position - b.position);
-  const next = sorted.find((lot) => isAvailable(lot, mode, now)) ?? null;
-  // A fila é em ordem: se o próximo lote ainda não abriu, nenhum lote posterior passa na frente.
-  if (next && mode !== "MANUAL" && notStarted(next, now)) return null;
-  return next;
+  const result: { lot: T; line: T["prices"][number] }[] = [];
+  sorted.forEach((lot, index) => {
+    if (!lotOpen(lot, mode, now) || (mode !== "MANUAL" && notStarted(lot, now))) return;
+    for (const line of lot.prices) {
+      if (lineFree(line) === 0) continue;
+      const key = lineKey(line);
+      // No modo manual vale o que o admin abriu. Nos outros, a fila é em ordem, mesmo com o anterior programado.
+      const waiting =
+        mode !== "MANUAL" &&
+        sorted.slice(0, index).some((earlier) => {
+          if (!lotOpen(earlier, mode, now)) return false;
+          const same = earlier.prices.filter((other) => lineKey(other) === key);
+          return (same.length ? same : earlier.prices).some((other) => lineFree(other) > 0);
+        });
+      if (!waiting) result.push({ lot, line });
+    }
+  });
+  return result;
+}
+
+export function lineStatus<T extends LotLike>(line: T["prices"][number], lots: T[], mode: LotModeName, now = new Date()): LineStatus {
+  if (linesOnSale(lots, mode, now).some((sale) => sale.line === line)) return "ACTIVE";
+  if (line.sold >= line.quantity) return "SOLD_OUT";
+  return lineFree(line) === 0 ? "HELD" : "WAITING";
 }
 
 export function lotStatus<T extends LotLike>(lot: T, lots: T[], mode: LotModeName, now = new Date()): LotStatus {
-  if (activeLot(lots, mode, now) === lot) return "ACTIVE";
+  if (linesOnSale(lots, mode, now).some((sale) => sale.lot === lot)) return "ACTIVE";
   if (lot.closed) return "CLOSED";
-  if (lot.sold >= lot.quantity) return "SOLD_OUT";
-  if (lotFree(lot) === 0) return "HELD";
+  if (lot.prices.every((line) => line.sold >= line.quantity)) return "SOLD_OUT";
+  if (lot.prices.every((line) => lineFree(line) === 0)) return "HELD";
   if (mode === "QUANTITY_OR_DATE" && lot.endsAt && now >= lot.endsAt) return "EXPIRED";
   if (mode !== "MANUAL" && notStarted(lot, now)) return "SCHEDULED";
   return "WAITING";
+}
+
+/** Totais em ingressos (pessoas): uma promoção de 2 conta 2. */
+export function ticketTotals(lots: { prices: LineLike[] }[]) {
+  const lines = lots.flatMap((lot) => lot.prices);
+  const sum = (value: (line: LineLike) => number) => lines.reduce((total, line) => total + value(line) * (line.people ?? 1), 0);
+  return { capacity: sum((line) => line.quantity), sold: sum((line) => line.sold), reserved: sum((line) => line.reserved ?? 0) };
+}
+
+/** Tipo do ingresso número `index` de um item comprado: no casal, um masculino e um feminino. */
+export function seatCategory<C extends string>(item: { category: C; couple?: boolean }, index: number): C | "MASCULINO" | "FEMININO" {
+  if (!item.couple) return item.category;
+  return index % 2 === 0 ? "MASCULINO" : "FEMININO";
 }
 
 /** Valor do desconto em centavos, nunca maior que a base. PERCENT usa 0–100. */
@@ -209,6 +260,65 @@ export const canSeeOrder = (user: { id: string; role: string }, order: { userId:
  */
 export const canTestPayments = (role: string | undefined, siteUrl = "") =>
   role === "ADMIN" || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\/?$/.test(siteUrl);
+
+// ---------------------------------------------------------------- Situação do evento
+
+export type EventStatusName = "ACTIVE" | "POSTPONED" | "CANCELLED";
+
+export interface SaleEvent {
+  status: EventStatusName;
+  startsAt: Date;
+  salesEndAt: Date | null;
+}
+
+/** Por quanto tempo depois do início o evento ainda conta como acontecendo. */
+export const EVENT_HOURS = 12;
+
+/** Até quando se vende online: o horário escolhido no evento ou, sem ele, 12 h depois do início. */
+export const salesDeadline = (event: { startsAt: Date; salesEndAt: Date | null }) =>
+  event.salesEndAt ?? new Date(event.startsAt.getTime() + EVENT_HOURS * 3600_000);
+
+export type EventSituation = "OPEN" | "CLOSED" | "FINISHED" | "POSTPONED" | "CANCELLED";
+
+export function eventSituation(event: SaleEvent, now = new Date()): EventSituation {
+  if (event.status !== "ACTIVE") return event.status;
+  const over = event.startsAt.getTime() + EVENT_HOURS * 3600_000;
+  const deadline = salesDeadline(event).getTime();
+  if (now.getTime() >= Math.max(over, deadline)) return "FINISHED";
+  return now.getTime() >= deadline ? "CLOSED" : "OPEN";
+}
+
+export const SITUATION_LABEL: Record<EventSituation, string> = {
+  OPEN: "À venda",
+  CLOSED: "Vendas encerradas",
+  FINISHED: "Finalizado",
+  POSTPONED: "Adiado",
+  CANCELLED: "Cancelado",
+};
+
+/** Por que não dá para comprar, ou null se as vendas estão abertas. */
+export function salesProblem(event: SaleEvent, now = new Date()): string | null {
+  return {
+    OPEN: null,
+    CLOSED: "As vendas online deste evento já encerraram.",
+    FINISHED: "Este evento já aconteceu.",
+    POSTPONED: "Este evento foi adiado e as vendas estão pausadas.",
+    CANCELLED: "Este evento foi cancelado.",
+  }[eventSituation(event, now)];
+}
+
+/** Prazos de desistência da política de reembolso (página /reembolso). */
+export const REFUND_DAYS = 7;
+export const REFUND_HOURS_BEFORE = 48;
+
+/** A compra ainda permite desistir: até 7 dias depois de paga e faltando 48 h ou mais para o evento. */
+export const canWithdraw = (paidAt: Date, startsAt: Date, now = new Date()) =>
+  now.getTime() <= paidAt.getTime() + REFUND_DAYS * 86_400_000 &&
+  now.getTime() <= startsAt.getTime() - REFUND_HOURS_BEFORE * 3600_000;
+
+/** Compra paga há pouco: a página do pedido comemora. Depois disso, abre direto nos ingressos. */
+export const justPaid = (status: string, paidAt: Date | null, now = new Date()) =>
+  status === "PAID" && paidAt !== null && now.getTime() - paidAt.getTime() < 15 * 60_000;
 
 export function slugify(value: string): string {
   return searchableName(value)

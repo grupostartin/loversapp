@@ -6,6 +6,7 @@ import { searchableName } from "./rules";
 export async function addNames(eventId: string, text: string, promoterId: string | null): Promise<string> {
   const event = await db.event.findUnique({ where: { id: eventId } });
   if (!event?.listEnabled) throw new UserError("A lista não está ativa para este evento.");
+  if (event.status === "CANCELLED") throw new UserError("Este evento foi cancelado.");
   const names = text
     .split(/\r?\n/)
     .map((line) => line.replace(/\s+/g, " ").trim().slice(0, 120))

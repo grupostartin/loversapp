@@ -10,14 +10,14 @@ export const SPLASH_OPEN_EVENT = "la:splash-open";
 export const SPLASH_LANDED_EVENT = "la:splash-landed";
 
 // Tempos em milissegundos.
-const FLIGHT_START = 650;
-const FLIGHT_TIME = 1500;
-const OPEN_START = 2050;
-const OPEN_TIME = 1150;
+const FLIGHT_START = 300;
+const FLIGHT_TIME = 1000;
+const OPEN_START = 1200;
+const OPEN_TIME = 900;
 /** Fração da abertura em que a flecha encaixa no arco e começa a troca com o cupido. */
 const LAND_AT = 0.76;
 /** Duração da troca da flecha 3D pelo cupido (igual ao CSS). */
-const FADE_TIME = 460;
+const FADE_TIME = 360;
 /** Altura das maiúsculas da fonte do logo, em relação ao tamanho da letra. */
 const LOGO_CAP = 0.86;
 

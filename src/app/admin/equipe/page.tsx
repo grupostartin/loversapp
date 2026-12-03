@@ -1,4 +1,5 @@
 import { ActionForm } from "@/components/ActionForm";
+import { Segmented } from "@/components/Fields";
 import { CopyLink } from "@/components/CopyButton";
 import { Modal } from "@/components/Modal";
 import { requireRole } from "@/lib/auth";
@@ -26,24 +27,19 @@ export default async function Team() {
           <CustomerReset minutes={RESET_MINUTES} />
         </Modal>
         <Modal label="+ Cadastrar pessoa" title="Cadastrar pessoa">
-        <ActionForm action={createMember} resetOnSuccess>
-          <div className="form-grid">
-            <label>
-              Função
-              <select name="role" defaultValue="PROMOTER">
-                <option value="PROMOTER">Promotor</option>
-                <option value="DOOR">Portaria</option>
-                <option value="ADMIN">Administrador</option>
-              </select>
-            </label>
-            <label>Nome<input name="name" required autoComplete="off" /></label>
-            <label>E-mail<input name="email" type="email" required autoComplete="off" /></label>
-            <label>Senha inicial<input name="password" type="password" required minLength={8} autoComplete="new-password" /></label>
-            <label>Nome no link (só promotor)<input name="slug" placeholder="ex.: maria" /></label>
-            <label className="check"><input type="checkbox" name="canManageList" />Promotor pode cadastrar nomes na lista</label>
-            <button className="btn">Cadastrar</button>
-          </div>
-        </ActionForm>
+          <ActionForm action={createMember} resetOnSuccess>
+            <div className="form-stack member-form">
+              <Segmented name="role" label="Função" options={[["PROMOTER", "Promotor"], ["DOOR", "Portaria"], ["ADMIN", "Admin"]]} defaultValue="PROMOTER" />
+              <label>Nome<input name="name" required autoComplete="off" /></label>
+              <label>E-mail<input name="email" type="email" required autoComplete="off" /></label>
+              <label>Senha inicial<input name="password" type="password" required minLength={8} autoComplete="new-password" placeholder="mínimo 8 caracteres" /></label>
+              <div className="only-promoter form-stack">
+                <label>Nome no link <small>opcional</small><input name="slug" placeholder="ex.: maria" /></label>
+                <label className="check"><span>Pode cadastrar nomes na lista</span><input type="checkbox" name="canManageList" /></label>
+              </div>
+            </div>
+            <div className="form-actions"><button className="btn">Cadastrar</button></div>
+          </ActionForm>
         </Modal>
       </div>
       {users.map((user) => (
@@ -59,20 +55,18 @@ export default async function Team() {
           {user.promoter && <CopyLink url={`${base}/p/${user.promoter.slug}`} />}
           <div style={{ marginTop: 12 }}>
           <Modal label="Gerenciar" title={user.name} className="btn secondary small">
+            <ActionForm action={memberCommand.bind(null, user.id)} resetOnSuccess>
+              <label>Nova senha<input type="password" name="password" minLength={8} required autoComplete="new-password" placeholder="mínimo 8 caracteres" /></label>
+              <div className="form-actions"><button className="btn" name="command" value="password">Trocar senha</button></div>
+            </ActionForm>
             <ActionForm action={memberCommand.bind(null, user.id)}>
-              <div className="row">
-                <button className="btn secondary small" name="command" value="active">{user.active ? "Desativar acesso" : "Reativar acesso"}</button>
+              <div className="form-stack modal-secondary">
                 {user.promoter && (
-                  <button className="btn secondary small" name="command" value="list">
+                  <button className="btn secondary" name="command" value="list">
                     {user.promoter.canManageList ? "Tirar permissão da lista" : "Permitir cadastrar lista"}
                   </button>
                 )}
-              </div>
-            </ActionForm>
-            <ActionForm action={memberCommand.bind(null, user.id)} resetOnSuccess>
-              <div className="row end" style={{ marginTop: 12 }}>
-                <label>Nova senha<input type="password" name="password" minLength={8} required autoComplete="new-password" /></label>
-                <button className="btn small" name="command" value="password">Trocar senha</button>
+                <button className="btn secondary" name="command" value="active">{user.active ? "Desativar acesso" : "Reativar acesso"}</button>
               </div>
             </ActionForm>
           </Modal>

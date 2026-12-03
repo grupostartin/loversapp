@@ -4,14 +4,15 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { fromLocalInput, parseMoney } from "@/lib/format";
+import { cancelEvent, postponeEvent, resumeEvent } from "@/lib/events";
+import { lineLabel, parseMoney } from "@/lib/format";
 import { field, handle, integer, required, type FormState } from "@/lib/forms";
 import { addNames } from "@/lib/guestlist";
 import { newCode, UserError } from "@/lib/orders";
 import { cancelAndRefund } from "@/lib/payments";
 import { slugify } from "@/lib/rules";
 import { saveImage } from "@/lib/uploads";
-import { PRICE_CATEGORIES } from "./LotFields";
+import { optionalDate, parseLot } from "./lot-form";
 
 /** Toda ação daqui exige admin e atualiza as telas. */
 async function admin(work: () => Promise<string | void>): Promise<FormState> {
@@ -25,33 +26,6 @@ function money(data: FormData, name: string, label: string): number {
   const value = parseMoney(field(data, name) || "0");
   if (value === null) throw new UserError(`${label}: valor inválido.`);
   return value;
-}
-
-function optionalDate(data: FormData, name: string): Date | null {
-  const value = field(data, name);
-  if (!value) return null;
-  const date = fromLocalInput(value);
-  if (!date) throw new UserError("Data inválida.");
-  return date;
-}
-
-/** Lê e confere os campos de um lote (ver LotFields). */
-function parseLot(data: FormData, prefix = "") {
-  const name = required(data, `${prefix}name`, "nome do lote", 60);
-  const quantity = integer(data, `${prefix}quantity`, "Quantidade", 1);
-  const startsAt = optionalDate(data, `${prefix}startsAt`);
-  const endsAt = optionalDate(data, `${prefix}endsAt`);
-  if (startsAt && endsAt && endsAt <= startsAt) {
-    throw new UserError(`${name}: "Vender até" precisa ser depois de "Vender a partir de".`);
-  }
-  const prices = PRICE_CATEGORIES.map((category) => {
-    const raw = field(data, `${prefix}price_${category}`);
-    const cents = raw ? parseMoney(raw) : null;
-    if (raw && cents === null) throw new UserError(`${name}: preço inválido.`);
-    return { category, cents };
-  });
-  if (prices.every((p) => p.cents === null)) throw new UserError(`${name}: preencha pelo menos um preço.`);
-  return { name, quantity, startsAt, endsAt, prices };
 }
 
 const lotMode = (value: string) =>
@@ -72,10 +46,10 @@ function parseTickets(data: FormData) {
     lotMode: sector.lotMode,
     position,
     lots: {
-      create: sector.lots.map(({ prices, ...lot }, index) => ({
-        ...lot,
+      create: sector.lots.map(({ values, lines }, index) => ({
+        ...values,
         position: index + 1,
-        prices: { create: prices.flatMap((p) => (p.cents === null ? [] : [{ category: p.category, priceCents: p.cents }])) },
+        prices: { create: lines.map((line) => line.values) },
       })),
     },
   }));
@@ -107,6 +81,7 @@ export async function saveEvent(eventId: string | null, _state: FormState, data:
       venue: field(data, "venue", 160),
       city: field(data, "city", 100),
       published: data.get("published") === "on",
+      salesEndAt: optionalDate(data, "salesEndAt"),
       listEnabled: data.get("listEnabled") === "on",
       listFreeUntil: optionalDate(data, "listFreeUntil"),
       doorPriceCents: money(data, "doorPrice", "Preço na portaria"),
@@ -198,31 +173,40 @@ export async function deleteSector(eventId: string, sectorId: string, _state: Fo
 
 export async function saveLot(sectorId: string, lotId: string | null, _state: FormState, data: FormData) {
   return admin(async () => {
-    const { prices, ...values } = parseLot(data);
+    const { values, lines } = parseLot(data);
 
     await db.$transaction(async (tx) => {
-      let id = lotId;
-      if (id) {
-        // Travado para ninguém reservar entre a conferência e a gravação.
-        await tx.$queryRaw`SELECT 1 FROM "Lot" WHERE "id" = ${id} FOR UPDATE`;
-        const lot = await tx.lot.findUniqueOrThrow({ where: { id, sectorId } });
-        const taken = lot.sold + lot.reserved;
-        if (values.quantity < taken) throw new UserError(`Este lote já tem ${taken} ingressos vendidos ou reservados.`);
-        await tx.lot.update({ where: { id }, data: values });
-      } else {
+      if (!lotId) {
         const last = await tx.lot.aggregate({ where: { sectorId }, _max: { position: true } });
-        const lot = await tx.lot.create({ data: { sectorId, ...values, position: (last._max.position ?? 0) + 1 } });
-        id = lot.id;
+        await tx.lot.create({
+          data: { sectorId, ...values, position: (last._max.position ?? 0) + 1, prices: { create: lines.map((line) => line.values) } },
+        });
+        return;
       }
-      for (const { category, cents } of prices) {
-        if (cents === null) await tx.lotPrice.deleteMany({ where: { lotId: id, category } });
-        else {
-          await tx.lotPrice.upsert({
-            where: { lotId_category: { lotId: id, category } },
-            create: { lotId: id, category, priceCents: cents },
-            update: { priceCents: cents },
-          });
+      await tx.lot.update({ where: { id: lotId, sectorId }, data: values });
+      // Travados para ninguém reservar entre a conferência e a gravação.
+      await tx.$queryRaw`SELECT 1 FROM "LotPrice" WHERE "lotId" = ${lotId} ORDER BY "id" FOR UPDATE`;
+      const saved = await tx.lotPrice.findMany({ where: { lotId }, include: { _count: { select: { items: true } } } });
+
+      for (const old of saved.filter((price) => !lines.some((line) => line.id === price.id))) {
+        if (old._count.items > 0 || old.sold + old.reserved > 0) {
+          throw new UserError(`${lineLabel(old)} já tem pedidos e não pode sair. Para parar de vender, deixe a quantidade em ${old.sold + old.reserved}.`);
         }
+        await tx.lotPrice.delete({ where: { id: old.id } });
+      }
+      for (const { id, values: line } of lines) {
+        if (!id) {
+          await tx.lotPrice.create({ data: { ...line, lotId } });
+          continue;
+        }
+        const old = saved.find((price) => price.id === id);
+        if (!old) throw new UserError("Este lote mudou. Feche, abra de novo e refaça a alteração.");
+        const taken = old.sold + old.reserved;
+        if (line.quantity < taken) throw new UserError(`${lineLabel(old)} já tem ${taken} vendidos ou reservados.`);
+        if (taken > 0 && (old.category !== line.category || old.couple !== line.couple || old.people !== line.people)) {
+          throw new UserError(`${lineLabel(old)} já tem pedidos: dá para mudar nome, preço e quantidade, não o tipo.`);
+        }
+        await tx.lotPrice.update({ where: { id }, data: line });
       }
     });
     return "Lote salvo.";
@@ -244,7 +228,7 @@ export async function lotCommand(lotId: string, _state: FormState, data: FormDat
     } else if (command === "reopen") {
       await db.lot.update({ where: { id: lotId }, data: { closed: false } });
     } else if (command === "delete") {
-      if (lot.sold > 0 || (await db.orderItem.count({ where: { lotId } }))) {
+      if (await db.orderItem.count({ where: { lotId } })) {
         throw new UserError("Este lote já tem pedidos. Use 'Encerrar'.");
       }
       await db.lot.delete({ where: { id: lotId } });
@@ -256,6 +240,8 @@ export async function issueCourtesy(eventId: string, _state: FormState, data: Fo
   return admin(async () => {
     const sector = await db.sector.findFirst({ where: { id: field(data, "sectorId"), eventId } });
     if (!sector) throw new UserError("Escolha um setor.");
+    const event = await db.event.findUniqueOrThrow({ where: { id: eventId }, select: { status: true } });
+    if (event.status === "CANCELLED") throw new UserError("Este evento foi cancelado.");
     const holderName = required(data, "holderName", "nome do convidado", 120);
     const quantity = integer(data, "quantity", "Quantidade", 1, 50);
     await db.ticket.createMany({
@@ -296,6 +282,28 @@ export async function cancelOrderAction(eventId: string, _state: FormState, data
     if (refunds.includes("LATER")) return "Pedido cancelado. O provedor ainda não aceita a devolução; o site pede de novo em instantes.";
     if (refunds.includes("PROCESSING")) return "Pedido cancelado. A devolução foi pedida e está em Caixa > Pagamentos até concluir.";
     return refunds.includes("DONE") ? "Pedido cancelado e dinheiro devolvido." : "Pedido cancelado.";
+  });
+}
+
+export async function cancelEventAction(eventId: string, _state: FormState, data: FormData) {
+  return admin(async () => {
+    if (field(data, "confirm", 20).toUpperCase() !== "CANCELAR") throw new UserError("Digite CANCELAR para confirmar.");
+    const { orders, refunds } = await cancelEvent(eventId, field(data, "note", 500));
+    return `Evento cancelado. ${orders} pedido(s) encerrado(s) e ${refunds} pagamento(s) para devolver.`;
+  });
+}
+
+export async function postponeEventAction(eventId: string, _state: FormState, data: FormData) {
+  return admin(async () => {
+    await postponeEvent(eventId, optionalDate(data, "newDate"), field(data, "note", 500));
+    return "Evento adiado e vendas pausadas.";
+  });
+}
+
+export async function resumeEventAction(eventId: string, _state: FormState, data: FormData) {
+  return admin(async () => {
+    await resumeEvent(eventId, optionalDate(data, "newDate"));
+    return "Vendas retomadas.";
   });
 }
 

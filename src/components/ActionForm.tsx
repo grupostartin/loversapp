@@ -28,6 +28,12 @@ export function ActionForm({
   const closeModal = useContext(ModalContext);
   const [pending, startTransition] = useTransition();
   const ref = useRef<HTMLFormElement>(null);
+  const alert = useRef<HTMLParagraphElement>(null);
+
+  // Em formulário longo, o erro pode estar fora da tela.
+  useEffect(() => {
+    alert.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [state]);
 
   useEffect(() => {
     if (resetOnSuccess && state.ok) ref.current?.reset();
@@ -51,7 +57,7 @@ export function ActionForm({
       }}
     >
       <fieldset disabled={pending}>{children}</fieldset>
-      {state.error && <p className="alert error" role="alert">{state.error}</p>}
+      {state.error && <p ref={alert} className="alert error" role="alert">{state.error}</p>}
       {state.ok && <p className="alert success" role="status">{state.ok}</p>}
     </form>
   );

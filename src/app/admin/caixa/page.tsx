@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
+import { Affix, More, Segmented } from "@/components/Fields";
 import { Modal } from "@/components/Modal";
 import { requireRole } from "@/lib/auth";
 import { cashEntries, totals, type CashFilter } from "@/lib/cash";
 import { db } from "@/lib/db";
-import { dateTime, money, toLocalInput } from "@/lib/format";
+import { centsToInput, dateTime, money, toLocalInput } from "@/lib/format";
 import { deleteEntry, saveEntry } from "./actions";
 
 const SOURCE_LABEL = { MANUAL: "Manual", ORDER: "Venda online", DOOR: "Portaria" };
@@ -29,20 +30,19 @@ function EntryForm({ entry, eventId, events }: { entry?: Entry; eventId: string;
   const method = entry?.method ?? "Pix";
   return (
     <ActionForm action={saveEntry.bind(null, entry?.id ?? null)} resetOnSuccess={!entry}>
-      <div className="form-grid">
-        <label>Tipo<select name="type" defaultValue={entry?.type ?? "EXPENSE"}><option value="EXPENSE">Despesa (saída)</option><option value="INCOME">Receita (entrada)</option></select></label>
-        <label>Valor (R$)<input name="amount" required inputMode="decimal" defaultValue={entry ? (entry.amountCents / 100).toFixed(2).replace(".", ",") : ""} /></label>
-        <label className="full">Descrição<input name="description" required defaultValue={entry?.description} /></label>
-        <label>
-          Categoria
-          <input name="category" required list="categories" defaultValue={entry?.category} />
-        </label>
-        <label>
-          Forma
-          <select name="method" defaultValue={method}>
-            {[...new Set([method, ...METHODS])].filter(Boolean).map((m) => <option key={m}>{m}</option>)}
-          </select>
-        </label>
+      <div className="form-stack">
+        <Segmented name="type" label="Tipo" options={[["EXPENSE", "Saída"], ["INCOME", "Entrada"]]} defaultValue={entry?.type ?? "EXPENSE"} />
+        <label>Valor<Affix sign="R$" name="amount" required placeholder="0,00" defaultValue={entry ? centsToInput(entry.amountCents) : ""} /></label>
+        <label>Descrição<input name="description" required maxLength={200} defaultValue={entry?.description} /></label>
+        <div className="form-grid pair">
+          <label>Categoria<input name="category" required maxLength={40} list="categories" defaultValue={entry?.category} /></label>
+          <label>
+            Forma
+            <select name="method" defaultValue={method}>
+              {[...new Set([method, ...METHODS])].filter(Boolean).map((m) => <option key={m}>{m}</option>)}
+            </select>
+          </label>
+        </div>
         <label>
           Evento
           <select name="eventId" defaultValue={entry ? entry.eventId ?? "" : eventId}>
@@ -50,9 +50,12 @@ function EntryForm({ entry, eventId, events }: { entry?: Entry; eventId: string;
             {events.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
           </select>
         </label>
-        <label>Data (vazio = agora)<input type="datetime-local" name="date" defaultValue={toLocalInput(entry?.date)} /></label>
+        <More title="Data">
+          <input type="datetime-local" name="date" aria-label="Data do lançamento" defaultValue={toLocalInput(entry?.date)} />
+          <span className="field-hint">Vazio: agora.</span>
+        </More>
       </div>
-      <button className="btn block" style={{ marginTop: 14 }}>{entry ? "Salvar alterações" : "Lançar"}</button>
+      <div className="form-actions"><button className="btn">{entry ? "Salvar alterações" : "Lançar"}</button></div>
     </ActionForm>
   );
 }
@@ -106,8 +109,8 @@ export default async function CashFlow({ searchParams }: { searchParams: Promise
         </Link>
         <Modal label={filtered ? "Filtros (ativos)" : "Filtros"} title="Filtrar o caixa" className="btn secondary small">
           <form>
-            <div className="form-grid">
-              <label className="full">
+            <div className="form-stack">
+              <label>
                 Evento
                 <select name="evento" defaultValue={filter.evento ?? ""}>
                   <option value="">Todos</option>
@@ -115,15 +118,9 @@ export default async function CashFlow({ searchParams }: { searchParams: Promise
                   {events.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
                 </select>
               </label>
-              <label className="full">
-                Vendas de teste
-                <select name="testes" defaultValue={filter.testes ?? ""}>
-                  <option value="">Incluir</option>
-                  <option value="0">Esconder</option>
-                </select>
-              </label>
+              <Segmented name="testes" label="Vendas de teste" options={[["", "Incluir"], ["0", "Esconder"]]} defaultValue={filter.testes ?? ""} />
             </div>
-            <button className="btn block" style={{ marginTop: 14 }}>Aplicar filtros</button>
+            <div className="form-actions"><button className="btn">Aplicar filtros</button></div>
           </form>
         </Modal>
         <a className="btn secondary small" href={`/admin/caixa/exportar?${query}`}>Exportar CSV</a>
@@ -171,7 +168,7 @@ export default async function CashFlow({ searchParams }: { searchParams: Promise
                 <Modal label="Editar" title="Editar lançamento" className="btn secondary small">
                   <EntryForm entry={entry} eventId="" events={events} />
                   <ActionForm action={deleteEntry.bind(null, entry.id)} confirm="Apagar este lançamento?">
-                    <button className="btn secondary block" style={{ marginTop: 10 }}>Apagar lançamento</button>
+                    <button className="text-btn danger">Apagar lançamento</button>
                   </ActionForm>
                 </Modal>
               </div>

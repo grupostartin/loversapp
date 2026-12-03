@@ -3,6 +3,7 @@ import { Stat } from "@/components/PanelShell";
 import { requirePromoter } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { dateTime, money } from "@/lib/format";
+import { eventSituation } from "@/lib/rules";
 import { appUrl } from "@/lib/url";
 
 export default async function PromoterHome() {
@@ -13,13 +14,12 @@ export default async function PromoterHome() {
       include: { event: true, items: true },
       orderBy: { paidAt: "desc" },
     }),
-    db.event.findMany({
-      where: { published: true, startsAt: { gte: new Date(Date.now() - 12 * 3600_000) } },
-      orderBy: { startsAt: "asc" },
-    }),
+    db.event
+      .findMany({ where: { published: true, status: "ACTIVE" }, orderBy: { startsAt: "asc" } })
+      .then((list) => list.filter((event) => eventSituation(event) === "OPEN")),
     appUrl(),
   ]);
-  const count = (list: typeof orders) => list.reduce((s, o) => s + o.items.reduce((n, i) => n + i.quantity, 0), 0);
+  const count = (list: typeof orders) => list.reduce((s, o) => s + o.items.reduce((n, i) => n + i.quantity * i.people, 0), 0);
   const total = orders.reduce((s, o) => s + o.totalCents, 0);
   const link = `${base}/p/${promoter.slug}`;
 

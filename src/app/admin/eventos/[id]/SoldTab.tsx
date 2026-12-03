@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
 import { db } from "@/lib/db";
-import { birthDay, CATEGORY_LABEL, dateTime, money, ORDER_STATUS_LABEL, phone } from "@/lib/format";
+import { birthDay, dateTime, lineTitle, money, ORDER_STATUS_LABEL, phone } from "@/lib/format";
+import { canWithdraw } from "@/lib/rules";
 import { cancelOrderAction } from "../actions";
 
 const PAGE = 100;
@@ -21,7 +22,8 @@ export async function SoldTab({ eventId, query }: { eventId: string; query: stri
         }
       : {}),
   };
-  const [orders, found, paid, items] = await Promise.all([
+  const event = await db.event.findUniqueOrThrow({ where: { id: eventId }, select: { startsAt: true, status: true } });
+  const [orders, found, paid, sold] = await Promise.all([
     db.order.findMany({
       where,
       include: {
@@ -34,13 +36,13 @@ export async function SoldTab({ eventId, query }: { eventId: string; query: stri
     }),
     db.order.count({ where }),
     db.order.aggregate({ where: { eventId, status: "PAID" }, _sum: { totalCents: true }, _count: true }),
-    db.orderItem.aggregate({ where: { order: { eventId, status: "PAID" } }, _sum: { quantity: true } }),
+    db.ticket.count({ where: { eventId, status: "VALID", order: { status: "PAID" } } }),
   ]);
 
   return (
     <>
       <div className="sold-stats">
-        <div><span>Ingressos vendidos</span><strong>{items._sum.quantity ?? 0}</strong></div>
+        <div><span>Ingressos vendidos</span><strong>{sold}</strong></div>
         <div><span>Pedidos pagos</span><strong>{paid._count}</strong></div>
         <div><span>Receita</span><strong>{money(paid._sum.totalCents ?? 0)}</strong></div>
       </div>
@@ -73,8 +75,15 @@ export async function SoldTab({ eventId, query }: { eventId: string; query: stri
                 </div>
               </dl>
               <p className="buyer-items">
-                {order.items.map((item) => `${item.quantity}x ${item.lot.sector.name} · ${item.lot.name} (${CATEGORY_LABEL[item.category]})`).join(", ")}
+                {order.items.map((item) => `${item.quantity}x ${item.lot.sector.name} · ${item.lot.name} · ${lineTitle(item)}`).join(", ")}
               </p>
+              {order.status === "PAID" && order.paidAt && event.status === "ACTIVE" && (
+                <p className="muted small-text">
+                  {canWithdraw(order.paidAt, event.startsAt)
+                    ? "Dentro do prazo de desistência: se o comprador pedir, o reembolso é devido."
+                    : "Fora do prazo de desistência da política de reembolso."}
+                </p>
+              )}
               {order.tickets.some((t) => t.holderBirthDate) && (
                 <ul className="buyer-people">
                   {order.tickets.map((t) => (

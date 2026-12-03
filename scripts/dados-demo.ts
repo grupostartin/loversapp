@@ -100,14 +100,14 @@ async function create() {
             name: "Pista",
             lots: {
               create: [
-                { name: "1º lote", position: 0, quantity: half, prices: { create: { category: "UNISSEX", priceCents: 5000 } } },
-                { name: "2º lote", position: 1, quantity: show.capacity - half, prices: { create: { category: "UNISSEX", priceCents: 7000 } } },
+                { name: "1º lote", position: 0, prices: { create: { category: "UNISSEX", priceCents: 5000, quantity: half } } },
+                { name: "2º lote", position: 1, prices: { create: { category: "UNISSEX", priceCents: 7000, quantity: show.capacity - half } } },
               ],
             },
           },
         },
       },
-      include: { sectors: { include: { lots: { orderBy: { position: "asc" } } } } },
+      include: { sectors: { include: { lots: { orderBy: { position: "asc" }, include: { prices: true } } } } },
     });
     const sector = event.sectors[0];
     const [first, second] = sector.lots;
@@ -122,8 +122,9 @@ async function create() {
     const sold = { [first.id]: 0, [second.id]: 0 };
     let remaining = show.sold;
     while (remaining > 0) {
-      const quantity = Math.min(remaining, between(1, 4), sold[first.id] < first.quantity ? first.quantity - sold[first.id] : remaining);
-      const lot = sold[first.id] < first.quantity ? first : second;
+      const room = first.prices[0].quantity - sold[first.id];
+      const quantity = Math.min(remaining, between(1, 4), room > 0 ? room : remaining);
+      const lot = room > 0 ? first : second;
       const price = lot === first ? 5000 : 7000;
       const progress = sold[first.id] + sold[second.id];
       const at = new Date(open + (end - open) * Math.min(1, Math.sqrt((progress + random() * 12) / show.sold)));
@@ -137,7 +138,7 @@ async function create() {
         buyerPhone: `3190000${String(between(0, 9999)).padStart(4, "0")}`,
         subtotalCents: price * quantity, totalCents: price * quantity, status: "PAID" as const, isTest: true, paidAt: at, createdAt: at,
       });
-      items.push({ orderId, lotId: lot.id, category, quantity, unitPriceCents: price });
+      items.push({ orderId, lotId: lot.id, priceId: lot.prices[0].id, category, quantity, unitPriceCents: price });
       for (let i = 0; i < quantity; i++) {
         const entered = show.day < 0 && random() < 0.86;
         tickets.push({
@@ -173,7 +174,7 @@ async function create() {
     await db.ticket.createMany({ data: tickets });
     await db.cashEntry.createMany({ data: cash });
     await db.guestListEntry.createMany({ data: guests });
-    for (const lot of sector.lots) await db.lot.update({ where: { id: lot.id }, data: { sold: sold[lot.id] } });
+    for (const lot of sector.lots) await db.lotPrice.update({ where: { id: lot.prices[0].id }, data: { sold: sold[lot.id] } });
   }
 }
 

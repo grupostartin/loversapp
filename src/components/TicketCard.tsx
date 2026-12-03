@@ -1,41 +1,30 @@
-import QRCode from "qrcode";
-import { qrContent } from "@/lib/checkin";
+import { DownloadButton } from "@/components/ticket/DownloadButton";
+import type { Event } from "@/generated/prisma/client";
 import { CATEGORY_LABEL, dateTime } from "@/lib/format";
+import { ticketArt, type PrintableTicket } from "@/lib/ticket-art";
 
 export async function TicketCard({
   ticket,
   buyerName,
-  eventTitle,
-  eventDate,
+  event,
 }: {
-  ticket: {
-    code: string;
-    holderName: string;
-    category: keyof typeof CATEGORY_LABEL;
-    status: "VALID" | "CANCELLED";
-    checkedInAt: Date | null;
-    isTest: boolean;
-    sector: { name: string };
-    holderBirthDate: Date | null;
-    holderCpf: string | null;
-  };
+  ticket: PrintableTicket & { status: "VALID" | "CANCELLED"; checkedInAt: Date | null };
   buyerName?: string;
-  eventTitle: string;
-  eventDate: Date;
+  event: Event;
 }) {
-  const image = await QRCode.toDataURL(qrContent(ticket.code), { width: 520, margin: 1, errorCorrectionLevel: "M" });
+  const art = await ticketArt(ticket, event, buyerName);
   return (
     <article className="card qr-ticket">
-      <h3>{eventTitle}</h3>
-      <p className="muted small-text">{dateTime(eventDate)}</p>
+      <h3>{art.event}</h3>
+      <p className="muted small-text">{art.when}</p>
       <p>
         <strong>{ticket.holderName}</strong>
         <br />
         {ticket.sector.name} · {CATEGORY_LABEL[ticket.category]}
-        {ticket.holderBirthDate && !ticket.holderCpf && buyerName && (
+        {art.boughtBy && (
           <>
             <br />
-            <span className="muted small-text">Comprado por {buyerName}</span>
+            <span className="muted small-text">Comprado por {art.boughtBy}</span>
           </>
         )}
       </p>
@@ -46,8 +35,9 @@ export async function TicketCard({
         <p className="alert warn">Utilizado em {dateTime(ticket.checkedInAt)}</p>
       ) : (
         <>
-          <img src={image} alt="QR Code do ingresso" />
+          <img src={art.qr} alt="QR Code do ingresso" />
           <p className="muted small-text">Mostre este QR Code na portaria. Ele vale para uma única entrada.</p>
+          <DownloadButton tickets={[art]} label="Baixar ingresso (PDF)" />
         </>
       )}
     </article>
