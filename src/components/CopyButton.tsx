@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 
-export function CopyLink({ url }: { url: string }) {
+export function CopyLink({ url, label = "Link" }: { url: string; label?: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="copy-link">
-      <input readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Link" />
+      <input readOnly value={url} onFocus={(e) => e.target.select()} aria-label={label} />
       <button
         type="button"
         className="btn small"

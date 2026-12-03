@@ -7,16 +7,20 @@ export interface LotLike {
   position: number;
   quantity: number;
   sold: number;
+  reserved?: number; // presos em pedidos aguardando pagamento
   startsAt?: Date | null;
   endsAt: Date | null;
   manualOpen: boolean;
   closed: boolean;
 }
 
-export type LotStatus = "ACTIVE" | "WAITING" | "SCHEDULED" | "SOLD_OUT" | "EXPIRED" | "CLOSED";
+export type LotStatus = "ACTIVE" | "WAITING" | "SCHEDULED" | "SOLD_OUT" | "HELD" | "EXPIRED" | "CLOSED";
+
+/** Quantos ainda podem ser comprados: o que está reservado conta como ocupado. */
+export const lotFree = (lot: LotLike) => Math.max(0, lot.quantity - lot.sold - (lot.reserved ?? 0));
 
 function isAvailable(lot: LotLike, mode: LotModeName, now: Date): boolean {
-  if (lot.closed || lot.sold >= lot.quantity) return false;
+  if (lot.closed || lotFree(lot) === 0) return false;
   if (mode === "MANUAL") return lot.manualOpen;
   if (mode === "QUANTITY_OR_DATE" && lot.endsAt && now >= lot.endsAt) return false;
   return true;
@@ -37,6 +41,7 @@ export function lotStatus<T extends LotLike>(lot: T, lots: T[], mode: LotModeNam
   if (activeLot(lots, mode, now) === lot) return "ACTIVE";
   if (lot.closed) return "CLOSED";
   if (lot.sold >= lot.quantity) return "SOLD_OUT";
+  if (lotFree(lot) === 0) return "HELD";
   if (mode === "QUANTITY_OR_DATE" && lot.endsAt && now >= lot.endsAt) return "EXPIRED";
   if (mode !== "MANUAL" && notStarted(lot, now)) return "SCHEDULED";
   return "WAITING";
@@ -46,6 +51,19 @@ export function lotStatus<T extends LotLike>(lot: T, lots: T[], mode: LotModeNam
 export function discountCents(base: number, type: DiscountTypeName, value: number): number {
   const raw = type === "PERCENT" ? Math.round((base * Math.min(value, 100)) / 100) : value;
   return Math.max(0, Math.min(base, raw));
+}
+
+/** Por quanto tempo o ingresso e o cupom ficam presos esperando o pagamento. */
+export const RESERVATION_MINUTES = 15;
+
+/**
+ * Valor a cobrar para o vendedor receber `base` depois da taxa: o comprador paga a diferença.
+ * `bps` são centésimos de porcento (99 = 0,99%).
+ */
+export function withFee(base: number, fixedCents: number, bps: number): { amountCents: number; feeCents: number } {
+  if (base <= 0) return { amountCents: 0, feeCents: 0 };
+  const amountCents = Math.ceil(((base + fixedCents) * 10_000) / (10_000 - bps));
+  return { amountCents, feeCents: amountCents - base };
 }
 
 export interface CouponLike {

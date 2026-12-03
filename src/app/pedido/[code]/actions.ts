@@ -4,9 +4,12 @@ import { revalidatePath } from "next/cache";
 import { currentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { field, handle, type FormState } from "@/lib/forms";
-import { applyCoupon, confirmPayment, removeCoupon, testMode, UserError } from "@/lib/orders";
+import { applyCoupon, confirmFreeOrder, removeCoupon, testMode, UserError } from "@/lib/orders";
+import { providerNamed, simulatePayment } from "@/lib/payment-providers";
+import { startPayment, syncOrder, syncPayment } from "@/lib/payments";
 import { tooMany } from "@/lib/rate-limit";
 import { canSeeOrder } from "@/lib/rules";
+import { appUrl } from "@/lib/url";
 
 async function ownOrder(code: string) {
   const user = await currentUser();
@@ -16,22 +19,52 @@ async function ownOrder(code: string) {
   return order;
 }
 
-export async function couponAction(code: string, _state: FormState, data: FormData): Promise<FormState> {
-  return handle(async () => {
+/** Toda ação do pedido atualiza a tela, mesmo quando termina em erro (ex.: a reserva acabou). */
+async function onOrder(code: string, work: () => Promise<string | void>): Promise<FormState> {
+  const state = await handle(work);
+  revalidatePath(`/pedido/${code}`);
+  return state;
+}
+
+export async function couponAction(code: string, _state: FormState, data: FormData) {
+  return onOrder(code, async () => {
     if (await tooMany("cupom", 15, 600_000)) throw new UserError("Muitas tentativas. Aguarde alguns minutos.");
     await ownOrder(code);
     if (data.get("intent") === "remove") await removeCoupon(code);
     else await applyCoupon(code, field(data, "coupon", 40));
-    revalidatePath(`/pedido/${code}`);
   });
 }
 
-export async function payAction(code: string, _state: FormState, _data: FormData): Promise<FormState> {
-  return handle(async () => {
+export async function payAction(code: string, _state: FormState, data: FormData) {
+  return onOrder(code, async () => {
+    if (await tooMany("pagamento", 30, 600_000)) throw new UserError("Muitas tentativas. Aguarde alguns minutos.");
     const order = await ownOrder(code);
-    const free = order.totalCents === 0;
-    if (!free && !testMode()) throw new UserError("Pagamento online ainda não disponível.");
-    await confirmPayment(order.id, free ? "Gratuito" : "Teste", testMode());
-    revalidatePath(`/pedido/${code}`);
+    const method = field(data, "method", 10);
+    if (method === "FREE") await confirmFreeOrder(order.id);
+    else if (method === "PIX" || method === "CARD") await startPayment(order.id, method, `${await appUrl()}/pedido/${code}`);
+    else throw new UserError("Escolha a forma de pagamento.");
+  });
+}
+
+export async function checkAction(code: string, _state: FormState, _data: FormData) {
+  return onOrder(code, async () => {
+    if (await tooMany("conferir", 30, 600_000)) throw new UserError("Muitas tentativas. Aguarde alguns minutos.");
+    const order = await ownOrder(code);
+    await syncOrder(order.id);
+    const after = await db.order.findUniqueOrThrow({ where: { id: order.id }, select: { status: true } });
+    if (after.status !== "PAID") return "Ainda não identificamos o pagamento. Pode levar alguns instantes.";
+  });
+}
+
+/** Só no modo de teste: faz de conta que o comprador pagou a cobrança simulada. */
+export async function simulateAction(code: string, _state: FormState, data: FormData) {
+  return onOrder(code, async () => {
+    if (!testMode()) throw new UserError("Disponível só no modo de teste.");
+    const order = await ownOrder(code);
+    const payment = await db.payment.findFirst({ where: { id: field(data, "paymentId", 40), orderId: order.id } });
+    const provider = payment && providerNamed(payment.provider);
+    if (!payment || !provider?.isTest) throw new UserError("Cobrança não encontrada.");
+    simulatePayment(provider, payment.id, payment.baseCents + payment.feeCents);
+    await syncPayment(payment.id);
   });
 }

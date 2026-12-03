@@ -34,9 +34,23 @@ enum DiscountType {
 }
 
 enum OrderStatus {
-  PENDING
+  PENDING // reserva ativa, aguardando pagamento
   PAID
   CANCELLED
+  EXPIRED // a reserva acabou sem pagamento
+}
+
+enum PaymentMethod {
+  PIX
+  CARD
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  EXPIRED
+  REFUND_PENDING // o dinheiro entrou e precisa voltar
+  REFUNDED
 }
 
 enum TicketStatus {
@@ -172,6 +186,7 @@ model Lot {
   position   Int         @default(0)
   quantity   Int
   sold       Int         @default(0)
+  reserved   Int         @default(0) // presos em pedidos aguardando pagamento
   startsAt   DateTime?
   endsAt     DateTime?
   manualOpen Boolean     @default(false)
@@ -200,6 +215,7 @@ model Coupon {
   event      Event?       @relation(fields: [eventId], references: [id], onDelete: Cascade)
   maxUses    Int?
   uses       Int          @default(0)
+  held       Int          @default(0) // usos presos em pedidos aguardando pagamento
   validUntil DateTime?
   active     Boolean      @default(true)
   createdAt  DateTime     @default(now())
@@ -227,12 +243,51 @@ model Order {
   status        OrderStatus @default(PENDING)
   isTest        Boolean     @default(true)
   paidAt        DateTime?
+  reservedUntil DateTime? // preenchido enquanto o pedido segura estoque e cupom
   createdAt     DateTime    @default(now())
   items         OrderItem[]
   tickets       Ticket[]
+  payments      Payment[]
 
   @@index([buyerCpf, buyerEmail])
   @@index([promoterId])
+  @@index([status, reservedUntil])
+}
+
+// Uma cobrança em um provedor. O pedido pode ter várias (ex.: gerou Pix e depois escolheu cartão).
+model Payment {
+  id            String        @id @default(cuid()) // referência enviada ao provedor
+  orderId       String
+  order         Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  method        PaymentMethod
+  provider      String
+  externalId    String?
+  transactionId String?
+  baseCents     Int // total do pedido quando a cobrança foi criada
+  feeCents      Int           @default(0) // taxa somada pelo site; a do provedor não entra aqui
+  paidCents     Int? // quanto o comprador pagou, com a taxa do provedor
+  status        PaymentStatus @default(PENDING)
+  pixPayload    String?
+  checkoutUrl   String?
+  receiptUrl    String?
+  isTest        Boolean       @default(false)
+  expiresAt     DateTime
+  paidAt        DateTime?
+  refundReason  String        @default("")
+  refundError   String        @default("")
+  refundStarted DateTime? // trava contra dois estornos ao mesmo tempo
+  refundedAt    DateTime?
+  createdAt     DateTime      @default(now())
+
+  @@unique([provider, externalId])
+  @@index([orderId])
+  @@index([status, createdAt])
+}
+
+model PaymentSettings {
+  id          Int @id @default(1)
+  pixFeeCents Int @default(159)
+  pixFeeBps   Int @default(0) // centésimos de porcento: 99 = 0,99%
 }
 
 model OrderItem {

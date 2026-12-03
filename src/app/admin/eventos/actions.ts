@@ -7,7 +7,8 @@ import { db } from "@/lib/db";
 import { fromLocalInput, parseMoney } from "@/lib/format";
 import { field, handle, integer, required, type FormState } from "@/lib/forms";
 import { addNames } from "@/lib/guestlist";
-import { cancelOrder, newCode, UserError } from "@/lib/orders";
+import { newCode, UserError } from "@/lib/orders";
+import { cancelAndRefund } from "@/lib/payments";
 import { slugify } from "@/lib/rules";
 import { saveImage } from "@/lib/uploads";
 import { PRICE_CATEGORIES } from "./LotFields";
@@ -202,8 +203,11 @@ export async function saveLot(sectorId: string, lotId: string | null, _state: Fo
     await db.$transaction(async (tx) => {
       let id = lotId;
       if (id) {
+        // Travado para ninguém reservar entre a conferência e a gravação.
+        await tx.$queryRaw`SELECT 1 FROM "Lot" WHERE "id" = ${id} FOR UPDATE`;
         const lot = await tx.lot.findUniqueOrThrow({ where: { id, sectorId } });
-        if (values.quantity < lot.sold) throw new UserError(`Já foram vendidos ${lot.sold} ingressos deste lote.`);
+        const taken = lot.sold + lot.reserved;
+        if (values.quantity < taken) throw new UserError(`Este lote já tem ${taken} ingressos vendidos ou reservados.`);
         await tx.lot.update({ where: { id }, data: values });
       } else {
         const last = await tx.lot.aggregate({ where: { sectorId }, _max: { position: true } });
@@ -286,8 +290,10 @@ export async function cancelOrderAction(eventId: string, _state: FormState, data
     if (order.tickets.some((t) => t.checkedInAt)) {
       throw new UserError("Um ingresso deste pedido já entrou no evento.");
     }
-    await cancelOrder(order.id);
-    return "Pedido cancelado.";
+    const refunds = await cancelAndRefund(order.id);
+    if (refunds.includes("MANUAL")) return "Pedido cancelado. Faça o estorno do cartão: está em Caixa > Pagamentos.";
+    if (refunds.includes("FAILED")) return "Pedido cancelado, mas a devolução falhou. Veja em Caixa > Pagamentos.";
+    return refunds.includes("DONE") ? "Pedido cancelado e dinheiro devolvido." : "Pedido cancelado.";
   });
 }
 

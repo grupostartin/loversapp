@@ -89,10 +89,10 @@ export async function SoldTab({ eventId, query }: { eventId: string; query: stri
                 <b>{money(order.totalCents)}</b>
                 <div className="row">
                   <Link className="btn secondary small" href={`/pedido/${order.code}`}>Ver ingressos</Link>
-                  {order.status !== "CANCELLED" && (
+                  {(order.status === "PAID" || order.status === "PENDING") && (
                     <ActionForm
                       action={cancelOrderAction.bind(null, eventId)}
-                      confirm="Cancelar este pedido? Os ingressos deixam de valer. O dinheiro NÃO é devolvido automaticamente."
+                      confirm="Cancelar este pedido? Os ingressos deixam de valer. O Pix é devolvido pelo sistema; o cartão fica em Caixa > Pagamentos para você estornar."
                     >
                       <button className="btn secondary small" name="orderId" value={order.id}>Cancelar</button>
                     </ActionForm>

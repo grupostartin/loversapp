@@ -92,6 +92,12 @@ export default async function AdminHome() {
         </div>
       </header>
 
+      {data.refunds > 0 && (
+        <Link href="/admin/caixa/pagamentos" className="alert warn dash-alert">
+          {data.refunds === 1 ? "1 estorno pendente" : `${data.refunds} estornos pendentes`}. Toque para resolver.
+        </Link>
+      )}
+
       <div className="dash-main">
         <RevenueChart series={data.series} />
         <div className="kpis">

@@ -104,6 +104,20 @@ label.check { display: flex; align-items: center; color: var(--text); }
 .stepper button:disabled { border-color: var(--line); color: var(--muted); cursor: default; }
 .stepper output { min-width: 20px; text-align: center; font-weight: 700; }
 .total-line { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; }
+/* Pagamento do pedido */
+.reserve-clock { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 16px 0; padding: 12px 16px; border: 1px solid var(--warn); border-radius: var(--radius); background: rgba(245, 158, 11, .1); }
+.reserve-clock strong { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.pay-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 10px; }
+.pay-option { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pay-option:hover, .pay-option.active { border-color: var(--brand); }
+.pay-option.active { background: var(--brand-soft); }
+.pay-option strong { font-size: 1.35rem; }
+.pay-option small { color: var(--muted); }
+.pay-charge { display: grid; gap: 12px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.pay-charge p { margin: 0; }
+.pay-charge img { width: min(260px, 100%); margin-inline: auto; border-radius: 10px; }
+.pay-test fieldset { display: grid; gap: 10px; }
+
 .total-line.big { font-size: 1.3rem; font-weight: 800; border-top: 1px solid var(--line); margin-top: 8px; }
 
 .qr-ticket { text-align: center; }

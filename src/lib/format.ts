@@ -87,6 +87,7 @@ export const ORDER_STATUS_LABEL = {
   PENDING: "Aguardando pagamento",
   PAID: "Pago",
   CANCELLED: "Cancelado",
+  EXPIRED: "Reserva expirada",
 } as const;
 
 /** "31999998888" -> "(31) 99999-8888". Outros formatos voltam como vieram. */

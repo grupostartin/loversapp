@@ -16,6 +16,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
+    "test:db": "tsx scripts/with-temp-db.ts tsx --test tests/db/*.test.ts",
     "admin:local": "tsx scripts/admin-local.ts",
     "demo:criar": "tsx scripts/dados-demo.ts criar",
     "demo:apagar": "tsx scripts/dados-demo.ts apagar"

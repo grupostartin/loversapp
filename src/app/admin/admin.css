@@ -144,6 +144,9 @@
 .status.PAID { background: rgba(52, 211, 122, .14); color: #4ade8b; }
 .status.PENDING { background: rgba(245, 158, 11, .16); color: #ffbd4a; }
 .status.CANCELLED { background: rgba(255, 90, 100, .16); color: #ff7b82; }
+.dash-alert { display: block; margin: 0; }
+.admin-content > .alert { margin: 0 0 12px; }
+.status.EXPIRED { background: rgba(255, 255, 255, .08); color: #bdb4b5; }
 
 .meters li + li { margin-top: 6px; }
 .meters a { display: block; padding: 10px; border-radius: 14px; transition: background .2s; }
@@ -200,6 +203,7 @@
   .dash { display: flex; flex-direction: column; gap: 18px; }
   .dash-main, .dash-row { display: contents; }
   .dash-hero { order: 1; }
+  .dash-alert { order: 1; }
   .mini-stats { order: 2; }
   .kpis { order: 3; }
   .sec-occupancy { order: 4; }

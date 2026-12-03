@@ -14,6 +14,7 @@ const STATUS: Record<LotStatus, [string, string]> = {
   WAITING: ["Na fila", ""],
   SCHEDULED: ["Programado", "warn"],
   SOLD_OUT: ["Esgotado", "brand"],
+  HELD: ["Tudo reservado", "warn"],
   EXPIRED: ["Prazo encerrado", "warn"],
   CLOSED: ["Encerrado", "brand"],
 };
@@ -94,7 +95,9 @@ export function LotsTab({ eventId, sectors }: { eventId: string; sectors: FullSe
                   <div className="meter" role="img" aria-label={`${lot.sold} de ${lot.quantity} vendidos`}>
                     <i style={{ width: `${Math.min(100, (lot.sold / lot.quantity) * 100)}%` }} />
                   </div>
-                  <p className="muted small-text">{lot.sold} de {lot.quantity} vendidos · {period(lot)}</p>
+                  <p className="muted small-text">
+                    {lot.sold} de {lot.quantity} vendidos{lot.reserved > 0 && ` · ${lot.reserved} reservado${lot.reserved > 1 ? "s" : ""}`} · {period(lot)}
+                  </p>
                   <ul className="price-chips">
                     {lot.prices.map((p) => (
                       <li key={p.id}>{CATEGORY_LABEL[p.category]} <b>{money(p.priceCents)}</b></li>

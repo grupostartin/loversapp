@@ -15,6 +15,7 @@ import {
   listAmountDue,
   lotStatus,
   searchableName,
+  withFee,
   type LotLike,
 } from "../src/lib/rules";
 
@@ -159,4 +160,17 @@ test("pedido só aparece para o dono da conta ou o administrador", () => {
   assert.ok(canSeeOrder({ id: "9", role: "ADMIN" }, { userId: null }));
   assert.ok(!canSeeOrder({ id: "2", role: "CUSTOMER" }, { userId: "1" }));
   assert.ok(!canSeeOrder({ id: "2", role: "PROMOTER" }, { userId: null }));
+});
+
+test("ingresso reservado conta como ocupado", () => {
+  const lots = [lot(1, { sold: 7, reserved: 3 }), lot(2)];
+  assert.equal(activeLot(lots, "QUANTITY", now), lots[1]);
+  assert.equal(lotStatus(lots[0], lots, "QUANTITY", now), "HELD");
+});
+
+test("taxa do pagamento é somada ao comprador sem faltar para o vendedor", () => {
+  assert.deepEqual(withFee(5000, 159, 0), { amountCents: 5159, feeCents: 159 });
+  assert.deepEqual(withFee(0, 159, 99), { amountCents: 0, feeCents: 0 });
+  const { amountCents } = withFee(5000, 0, 99);
+  assert.ok(amountCents - Math.round((amountCents * 99) / 10_000) >= 5000);
 });

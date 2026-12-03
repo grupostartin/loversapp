@@ -13,7 +13,7 @@ Tecnologia: Next.js, TypeScript, Prisma, PostgreSQL, Three.js e Lenis.
 
 O login do administrador está em `ADMIN_EMAIL` e `ADMIN_PASSWORD` no `.env`.
 
-Conferências: `npm test`, `npm run typecheck` e `npm run build`.
+Conferências: `npm test`, `npm run test:db`, `npm run typecheck` e `npm run build`. O `test:db` sobe um PostgreSQL descartável, aplica as migrações e roda os cenários de reserva, pagamento e estorno com pagamentos simulados; não usa o banco do `.env`.
 
 ## Dados de demonstração e dashboard
 
@@ -46,11 +46,27 @@ Use uma única instância do site (o limite de tentativas de login fica em memó
 
 ## Pagamento
 
-`PAYMENT_MODE=test` mostra o botão de pagamento simulado. **Em um site público, qualquer visitante consegue emitir ingresso de graça nesse modo.** Mantenha `off` no ar até o gateway estar integrado.
+Decisão: **Pix pelo Asaas e cartão pela InfinitePay**, com a taxa paga pelo comprador. Nenhum dos dois está integrado ainda; hoje só existem os simuladores.
 
-O gateway deve chamar `confirmPayment(orderId, forma, false)` em `src/lib/orders.ts`, a partir de um webhook com assinatura verificada. Ainda falta decidir a reserva de estoque durante o pagamento: hoje o estoque só é descontado na confirmação.
+`PAYMENT_MODE=test` liga os pagamentos simulados. **Em um site público, qualquer visitante consegue emitir ingresso de graça nesse modo.** Mantenha `off` no ar até os provedores estarem integrados.
+
+| Parte | Onde |
+| --- | --- |
+| Pedido, reserva, estoque e cupom | `src/lib/orders.ts` |
+| Cobrança, liberação do ingresso e estorno | `src/lib/payments.ts` |
+| Provedores (interface e simuladores) | `src/lib/payment-providers.ts` |
+| Conferência automática a cada minuto | `src/instrumentation.ts` |
+| Taxa e estornos no painel | Fluxo de caixa > **Pagamentos e taxas** |
+
+- **Reserva:** ao criar o pedido, o ingresso fica preso por 15 minutos; o cupom também, ao ser aplicado. Reservado conta como ocupado: um lote todo reservado abre o seguinte, e volta se a reserva vencer. Cada pessoa tem uma reserva por evento.
+- **Liberação:** o ingresso só sai depois que o site pergunta ao provedor e ele confirma o valor. Os avisos (webhooks) dos provedores, quando existirem, devem apenas chamar `syncPayment`.
+- **Pagamento atrasado:** se ainda houver lugar (e cupom), o ingresso sai. Se não houver, o dinheiro vai para devolução. O mesmo vale para pedido pago duas vezes, pedido cancelado, valor menor ou cupom trocado depois de gerada a cobrança.
+- **Taxa:** a do Pix é somada pelo site (valor fixo e percentual, configurável; começa em R$ 1,59). A do cartão é somada pela página do provedor, e o site não soma nada.
+- **Estorno:** o Pix é devolvido pelo sistema; se o provedor recusar (sem saldo, por exemplo), fica na lista com o botão de tentar de novo. O cartão é estornado no aplicativo do provedor e marcado como feito na lista. A taxa não devolvida pelo provedor entra no caixa como despesa.
 
 Ingressos de teste aparecem marcados como **TESTE** na portaria e também são aceitos. Antes de abrir as vendas reais, comece com um banco limpo ou cancele os pedidos de teste.
+
+Falta: integrar Asaas e InfinitePay, receber os avisos deles e tratar contestação de cartão (chargeback).
 
 ## Portaria offline
 
@@ -70,7 +86,7 @@ Ingressos de teste aparecem marcados como **TESTE** na portaria e também são a
 - **Conta obrigatória:** para comprar e para ver pedidos e ingressos comprados (só o dono da conta ou o admin). A cortesia, que não tem conta, abre pelo link enviado pelo admin.
 - **Senha esquecida:** o cliente fala com o suporte no WhatsApp (número em `src/lib/support.ts`). No painel, em Equipe > **Senha de cliente**, o admin gera um link que vale 60 minutos e uma única vez. Antes de enviar, confira a identidade: mande para o WhatsApp usado na compra. Trocar a senha encerra as sessões antigas.
 - **Participantes:** o comprador informa nome, CPF e data de nascimento; cada acompanhante, só nome e data de nascimento. Cada ingresso tem um QR Code próprio. A portaria mostra nascimento, idade e o CPF mascarado do comprador ou quem comprou. Não há idade mínima. Cortesias continuam só com o nome.
-- **Cancelamento:** invalida os ingressos e lança o estorno no caixa. A devolução do dinheiro é feita por fora.
+- **Cancelamento:** invalida os ingressos, lança o estorno no caixa e põe o dinheiro na devolução (ver Pagamento).
 - Horários seguem o de Brasília.
 
 ## Identidade visual e animações

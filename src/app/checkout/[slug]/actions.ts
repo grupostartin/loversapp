@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { field, handle, required, type FormState } from "@/lib/forms";
-import { newCode, resolveSelection, UserError } from "@/lib/orders";
+import { createReservedOrder, releaseUserReservations, resolveSelection, UserError } from "@/lib/orders";
 import { tooMany } from "@/lib/rate-limit";
 import { buildHolders, isValidCpf, onlyDigits } from "@/lib/rules";
 
@@ -28,8 +28,9 @@ export async function createOrder(eventId: string, _state: FormState, data: Form
     const selection = [...data.entries()]
       .filter(([key]) => key.startsWith("q_"))
       .map(([key, value]) => ({ priceId: key.slice(2), quantity: Number(value) }));
+    // A compra anterior ainda não paga deste evento volta para a venda antes de contar o que há.
+    await releaseUserReservations(user.id, eventId);
     const items = await resolveSelection(eventId, selection);
-    const subtotal = items.reduce((sum, i) => sum + i.quantity * i.unitPriceCents, 0);
     const people = buildHolders(
       items,
       { name, cpf, birthDate: field(data, "birthDate", 10) },
@@ -41,23 +42,10 @@ export async function createOrder(eventId: string, _state: FormState, data: Form
     const ref = (await cookies()).get("la_ref")?.value;
     const promoter = ref ? await db.promoter.findFirst({ where: { slug: ref, user: { active: true } } }) : null;
 
-    const order = await db.order.create({
-      data: {
-        code: newCode(),
-        eventId,
-        userId: user.id,
-        promoterId: promoter?.id,
-        buyerName: name,
-        buyerCpf: cpf,
-        buyerEmail: email,
-        buyerPhone: phone,
-        subtotalCents: subtotal,
-        totalCents: subtotal,
-        items: {
-          create: items.map(({ label: _label, priceId, ...item }) => ({ ...item, holders: people.holders[priceId] })),
-        },
-      },
-    });
+    const order = await createReservedOrder(
+      { eventId, userId: user.id, promoterId: promoter?.id, buyerName: name, buyerCpf: cpf, buyerEmail: email, buyerPhone: phone },
+      items.map(({ label: _label, priceId, ...item }) => ({ ...item, holders: people.holders[priceId] })),
+    );
     redirect(`/pedido/${order.code}`);
   });
 }

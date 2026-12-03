@@ -1,19 +1,24 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
 import { TicketCard } from "@/components/TicketCard";
 import { requireAccount } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { CATEGORY_LABEL, money, ORDER_STATUS_LABEL } from "@/lib/format";
-import { testMode } from "@/lib/orders";
-import { canSeeOrder } from "@/lib/rules";
-import { couponAction, payAction } from "./actions";
+import { CATEGORY_LABEL, dateTime, money, ORDER_STATUS_LABEL } from "@/lib/format";
+import { releaseExpired } from "@/lib/orders";
+import { METHOD_LABEL } from "@/lib/payments";
+import { canSeeOrder, RESERVATION_MINUTES } from "@/lib/rules";
+import { checkAction, couponAction } from "./actions";
+import { PaymentSection } from "./PaymentSection";
+import { ReservationClock } from "./ReservationClock";
 
 export const metadata: Metadata = { title: "Seu pedido", robots: { index: false } };
 
 export default async function OrderPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   const user = await requireAccount(`/pedido/${code}`);
+  await releaseExpired();
   const order = await db.order.findUnique({
     where: { code },
     include: {
@@ -21,9 +26,13 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
       coupon: true,
       items: { include: { lot: { include: { sector: true } } } },
       tickets: { include: { sector: true }, orderBy: { createdAt: "asc" } },
+      payments: { orderBy: { createdAt: "desc" } },
     },
   });
   if (!order || !canSeeOrder(user, order)) notFound();
+
+  const paid = order.payments.find((payment) => payment.status === "PAID");
+  const returned = order.payments.filter((payment) => payment.status === "REFUND_PENDING" || payment.status === "REFUNDED");
 
   return (
     <div className="container medium">
@@ -53,10 +62,28 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
           <span>Total</span>
           <span>{money(order.totalCents)}</span>
         </div>
+        {paid && (
+          <p className="muted small-text">
+            Pago no {METHOD_LABEL[paid.method]}: {money(paid.paidCents ?? paid.baseCents + paid.feeCents)} (com a taxa do pagamento).
+          </p>
+        )}
       </section>
 
-      {order.status === "PENDING" && (
+      {returned.map((payment) => (
+        <p className="alert warn" key={payment.id}>
+          {payment.status === "REFUNDED"
+            ? `${money(payment.paidCents ?? payment.baseCents + payment.feeCents)} foi devolvido em ${dateTime(payment.refundedAt!)}.`
+            : `Recebemos ${money(payment.paidCents ?? payment.baseCents + payment.feeCents)} que será devolvido.`}{" "}
+          Motivo: {payment.refundReason}.
+        </p>
+      ))}
+
+      {order.status === "PENDING" && order.reservedUntil && (
         <>
+          <ReservationClock
+            until={order.reservedUntil.toISOString()}
+            watch={order.payments.some((payment) => payment.status === "PENDING")}
+          />
           <section className="card">
             <h2>Cupom de desconto</h2>
             <ActionForm action={couponAction.bind(null, order.code)}>
@@ -75,24 +102,29 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
               )}
             </ActionForm>
           </section>
-          <section className="card">
-            <h2>Pagamento</h2>
-            {order.totalCents === 0 || testMode() ? (
-              <ActionForm action={payAction.bind(null, order.code)}>
-                <button className="btn block">
-                  {order.totalCents === 0 ? "Emitir ingressos" : "Simular pagamento aprovado (teste)"}
-                </button>
-              </ActionForm>
-            ) : (
-              <p className="alert warn">O pagamento online estará disponível em breve.</p>
-            )}
-          </section>
+          <PaymentSection code={order.code} totalCents={order.totalCents} payments={order.payments} />
         </>
+      )}
+
+      {order.status === "EXPIRED" && (
+        <section className="card">
+          <h2>A reserva acabou</h2>
+          <p>Os {RESERVATION_MINUTES} minutos passaram e os ingressos voltaram para a venda.</p>
+          <Link className="btn block" href={`/evento/${order.event.slug}`}>Escolher ingressos de novo</Link>
+          {order.payments.some((payment) => payment.status === "EXPIRED") && (
+            <ActionForm action={checkAction.bind(null, order.code)}>
+              <p className="muted small-text" style={{ marginTop: 14 }}>
+                Já pagou? Se ainda houver lugar, o ingresso é liberado. Se não houver, o valor é devolvido.
+              </p>
+              <button className="btn secondary block">Conferir meu pagamento</button>
+            </ActionForm>
+          )}
+        </section>
       )}
 
       {order.tickets.length > 0 && (
         <>
-          <p className="alert success">Seus ingressos ficam em &quot;Meus ingressos&quot;, na sua conta.</p>
+          {order.status === "PAID" && <p className="alert success">Seus ingressos ficam em &quot;Meus ingressos&quot;, na sua conta.</p>}
           <div className="stack" style={{ marginTop: 16 }}>
             {order.tickets.map((ticket) => (
               <TicketCard key={ticket.id} ticket={ticket} buyerName={order.buyerName} eventTitle={order.event.title} eventDate={order.event.startsAt} />

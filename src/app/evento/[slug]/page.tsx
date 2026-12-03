@@ -3,12 +3,13 @@ import { CalendarIcon, PinIcon } from "@/components/Icons";
 import { currentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { CATEGORY_LABEL, dateTime, longDate, money } from "@/lib/format";
-import { MAX_TICKETS_PER_ORDER } from "@/lib/orders";
-import { activeLot, listAmountDue } from "@/lib/rules";
+import { MAX_TICKETS_PER_ORDER, releaseExpired } from "@/lib/orders";
+import { activeLot, listAmountDue, lotFree } from "@/lib/rules";
 import { TicketPicker, type PickerSector } from "./TicketPicker";
 
 export default async function EventPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  await releaseExpired();
   const event = await db.event.findUnique({
     where: { slug },
     include: {
@@ -26,7 +27,7 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
       name: sector.name,
       description: sector.description,
       lotName: lot?.name ?? null,
-      remaining: lot ? lot.quantity - lot.sold : 0,
+      remaining: lot ? lotFree(lot) : 0,
       prices: (lot?.prices ?? [])
         .sort((a, b) => a.category.localeCompare(b.category))
         .map((p) => ({ id: p.id, label: CATEGORY_LABEL[p.category], priceCents: p.priceCents })),

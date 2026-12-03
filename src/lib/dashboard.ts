@@ -22,7 +22,7 @@ export async function dashboardData(now = new Date()) {
   const d60 = new Date(now.getTime() - 60 * DAY).toISOString();
   const since = new Date(now.getTime() - 400 * DAY).toISOString();
 
-  const [salesByDay, paid, paidCurrent, paidPrevious, testOrder, cashByType, incomeCurrent, incomePrevious, [tickets], [guests], recent, upcoming, published, pending, byPromoter] =
+  const [salesByDay, paid, paidCurrent, paidPrevious, testOrder, cashByType, incomeCurrent, incomePrevious, [tickets], [guests], recent, upcoming, published, pending, byPromoter, refunds] =
     await Promise.all([
       // Um total por dia de Brasília (UTC-3); o meio-dia mantém a venda no mesmo dia nas contas.
       db.$queryRaw<{ at: Date; cents: number }[]>`
@@ -68,6 +68,7 @@ export async function dashboardData(now = new Date()) {
       db.event.count({ where: { published: true } }),
       db.order.count({ where: { status: "PENDING" } }),
       db.order.groupBy({ by: ["promoterId"], where: { status: "PAID", promoterId: { not: null } }, _sum: { totalCents: true }, _count: true }),
+      db.payment.count({ where: { status: "REFUND_PENDING" } }),
     ]);
 
   const top = byPromoter.sort((a, b) => (b._sum.totalCents ?? 0) - (a._sum.totalCents ?? 0)).slice(0, 6);
@@ -103,6 +104,7 @@ export async function dashboardData(now = new Date()) {
     },
     published,
     pending,
+    refunds,
     recent: recent.map((order) => ({
       id: order.id,
       buyer: order.buyerName,

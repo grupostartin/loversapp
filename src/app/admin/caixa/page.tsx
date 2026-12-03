@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
 import { Modal } from "@/components/Modal";
 import { requireRole } from "@/lib/auth";
@@ -59,9 +60,10 @@ function EntryForm({ entry, eventId, events }: { entry?: Entry; eventId: string;
 export default async function CashFlow({ searchParams }: { searchParams: Promise<CashFilter & { origem?: string }> }) {
   await requireRole("ADMIN");
   const filter = await searchParams;
-  const [entries, events] = await Promise.all([
+  const [entries, events, refunds] = await Promise.all([
     cashEntries(filter),
     db.event.findMany({ orderBy: { startsAt: "desc" }, select: { id: true, title: true } }),
+    db.payment.count({ where: { status: "REFUND_PENDING" } }),
   ]);
   const sum = totals(entries);
   const manual = filter.origem === "manual";
@@ -99,6 +101,9 @@ export default async function CashFlow({ searchParams }: { searchParams: Promise
         </Modal>
       </div>
       <div className="row actions-row">
+        <Link className={`btn small ${refunds ? "" : "secondary"}`} href="/admin/caixa/pagamentos">
+          {refunds ? `Estornos pendentes (${refunds})` : "Pagamentos e taxas"}
+        </Link>
         <Modal label={filtered ? "Filtros (ativos)" : "Filtros"} title="Filtrar o caixa" className="btn secondary small">
           <form>
             <div className="form-grid">
