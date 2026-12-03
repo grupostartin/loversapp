@@ -34,7 +34,8 @@ export async function retryRefund(_state: FormState, data: FormData) {
     if (result === "FAILED") throw new UserError("A devolução falhou de novo. Confira o saldo no provedor.");
     if (result === "SKIPPED") throw new UserError("Esta devolução já foi feita ou está em andamento.");
     if (result === "MANUAL") throw new UserError("Este estorno é feito no aplicativo do provedor.");
-    return "Dinheiro devolvido.";
+    if (result === "LATER") return "O provedor ainda não aceita a devolução. O site pede de novo em instantes.";
+    return result === "PROCESSING" ? "Devolução pedida. O provedor ainda não concluiu." : "Dinheiro devolvido.";
   });
 }
 

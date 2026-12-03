@@ -31,7 +31,7 @@ export default async function Payments() {
         <Link className="btn secondary small" href="/admin/caixa">Voltar ao caixa</Link>
       </div>
       {!pix && <p className="alert warn">O pagamento online está desligado no site.</p>}
-      {pix?.isTest && <p className="alert warn">Modo de teste: os pagamentos são simulados, nenhum dinheiro é cobrado.</p>}
+      {pix?.isTest && <p className="alert warn">Modo de teste: nenhum dinheiro é cobrado. Pix: {pix.name === "asaas-pix" ? "ambiente de testes do Asaas" : "simulado dentro do site"}.</p>}
 
       <section className="card">
         <h2>Taxa paga pelo comprador</h2>
@@ -69,6 +69,7 @@ export default async function Payments() {
           {pending.map((payment) => {
             const value = money(payment.paidCents ?? payment.baseCents + payment.feeCents);
             const byApi = Boolean(providerNamed(payment.provider)?.refund);
+            const processing = byApi && payment.refundStarted !== null;
             return (
               <li key={payment.id}>
                 <div className="buyer-top">
@@ -89,7 +90,11 @@ export default async function Payments() {
                 <p className="buyer-items">{payment.order.event.title} · {payment.refundReason}</p>
                 {payment.refundError && <p className="alert error">{payment.refundError}</p>}
                 <p className="buyer-items">
-                  {byApi ? "O site tenta devolver pelo provedor." : "Devolva no aplicativo do provedor e depois marque aqui."}
+                  {processing
+                    ? "Devolução pedida, ainda não concluída. Se o provedor pedir autorização, aprove no painel dele. A lista atualiza sozinha."
+                    : byApi
+                      ? "O site tenta devolver pelo provedor."
+                      : "Devolva no aplicativo do provedor e depois marque aqui."}
                 </p>
                 <div className="buyer-bottom">
                   <b>{value}</b>

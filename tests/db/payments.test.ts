@@ -12,7 +12,7 @@ import {
   removeCoupon,
   resolveSelection,
 } from "../../src/lib/orders";
-import { providerFor, simulatePayment, simulateRefundFailure } from "../../src/lib/payment-providers";
+import { providerFor, simulatePayment, simulateRefundFailure, simulateRefundWait } from "../../src/lib/payment-providers";
 import { cancelAndRefund, finishRefund, reconcile, runRefund, startPayment, syncPayment } from "../../src/lib/payments";
 import { activeLot } from "../../src/lib/rules";
 
@@ -281,6 +281,18 @@ test("estorno recusado fica pendente e pode ser tentado de novo", async () => {
   assert.equal(await runRefund(id), "DONE");
 });
 
+test("estorno adiado pelo provedor é pedido de novo pela rotina", async () => {
+  const at = await event(10);
+  const created = await order(at);
+  const id = await start(created.id, "PIX");
+  await pay(id);
+  simulateRefundWait(id);
+  assert.deepEqual(await cancelAndRefund(created.id), ["LATER"]);
+  assert.deepEqual([(await paymentOf(id)).status, (await paymentOf(id)).refundStarted], ["REFUND_PENDING", null]);
+  await reconcile();
+  assert.equal((await paymentOf(id)).status, "REFUNDED");
+});
+
 test("cancelar pedido não pago solta a reserva; pagar depois devolve o dinheiro", async () => {
   const at = await event(10);
   const created = await order(at, 3);
@@ -327,4 +339,47 @@ test("com o pagamento desligado não há cobrança", async () => {
   } finally {
     process.env.PAYMENT_MODE = "test";
   }
+});
+
+/** Como `expire`, mas já passada a folga antes de encerrar a cobrança no provedor. */
+async function expireLongAgo(orderId: string) {
+  await expire(orderId);
+  await db.payment.updateMany({ where: { orderId }, data: { expiresAt: new Date(Date.now() - 10 * 60_000) } });
+}
+
+test("cobrança de reserva vencida é encerrada no provedor, mas não antes da folga", async () => {
+  const at = await event(10);
+  const created = await order(at);
+  const id = await start(created.id, "PIX");
+  await expire(created.id);
+  await reconcile();
+  assert.equal((await paymentOf(id)).closedAt, null);
+  await expireLongAgo(created.id);
+  await reconcile();
+  const closed = await paymentOf(id);
+  assert.equal(closed.status, "EXPIRED");
+  assert.notEqual(closed.closedAt, null);
+});
+
+test("pago antes de encerrar a cobrança: vale o pagamento", async () => {
+  const at = await event(10);
+  const created = await order(at);
+  const id = await start(created.id, "PIX");
+  await expireLongAgo(created.id);
+  await payAtProvider(id);
+  await reconcile();
+  assert.equal((await orderOf(created.id)).status, "PAID");
+  assert.equal((await paymentOf(id)).closedAt, null);
+});
+
+test("o Pix deixado de lado só é encerrado quando o pedido não aceita mais pagamento", async () => {
+  const at = await event(10);
+  const created = await order(at);
+  const pix = await start(created.id, "PIX");
+  const card = await start(created.id, "CARD");
+  await reconcile();
+  assert.equal((await paymentOf(pix)).closedAt, null);
+  await pay(card);
+  await reconcile();
+  assert.notEqual((await paymentOf(pix)).closedAt, null);
 });

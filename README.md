@@ -46,27 +46,39 @@ Use uma única instância do site (o limite de tentativas de login fica em memó
 
 ## Pagamento
 
-Decisão: **Pix pelo Asaas e cartão pela InfinitePay**, com a taxa paga pelo comprador. Nenhum dos dois está integrado ainda; hoje só existem os simuladores.
+Decisão: **Pix pelo Asaas e cartão pela InfinitePay**, com a taxa paga pelo comprador. O Pix do Asaas está ligado só ao ambiente de testes (sandbox); o cartão ainda é simulado.
 
-`PAYMENT_MODE=test` liga os pagamentos simulados. **Em um site público, qualquer visitante consegue emitir ingresso de graça nesse modo.** Mantenha `off` no ar até os provedores estarem integrados.
+`PAYMENT_MODE=test` liga os pagamentos de teste. **Em um site público, qualquer visitante consegue emitir ingresso de graça nesse modo.** Mantenha `off` no ar até os provedores estarem em produção.
+
+Pix de teste pelo Asaas:
+
+1. Crie a conta em https://sandbox.asaas.com e gere a chave de API (Integrações > Chaves de API).
+2. No `.env`, escreva com uma barra antes do cifrão: `ASAAS_API_KEY="\$aact_hmlg_..."`. Sem a barra, o Next.js lê a chave vazia.
+3. Cadastre uma chave Pix na conta de testes. Sem ela o Asaas não entrega o QR Code.
+4. `npm run test:asaas` percorre cobrança, pagamento, estorno e encerramento com dados fictícios, em um banco descartável.
+
+Sem `ASAAS_API_KEY`, o Pix é simulado dentro do site, e é assim que `npm run test:db` roda. Chave de produção é ignorada por enquanto.
 
 | Parte | Onde |
 | --- | --- |
 | Pedido, reserva, estoque e cupom | `src/lib/orders.ts` |
 | Cobrança, liberação do ingresso e estorno | `src/lib/payments.ts` |
 | Provedores (interface e simuladores) | `src/lib/payment-providers.ts` |
+| Pix pelo Asaas | `src/lib/asaas.ts` |
 | Conferência automática a cada minuto | `src/instrumentation.ts` |
 | Taxa e estornos no painel | Fluxo de caixa > **Pagamentos e taxas** |
 
 - **Reserva:** ao criar o pedido, o ingresso fica preso por 15 minutos; o cupom também, ao ser aplicado. Reservado conta como ocupado: um lote todo reservado abre o seguinte, e volta se a reserva vencer. Cada pessoa tem uma reserva por evento.
 - **Liberação:** o ingresso só sai depois que o site pergunta ao provedor e ele confirma o valor. Os avisos (webhooks) dos provedores, quando existirem, devem apenas chamar `syncPayment`.
+- **Cobrança sem uso:** quando o pedido não aceita mais pagamento (pago por outra forma, cancelado, ou 5 minutos depois do fim da reserva), o site apaga o Pix no Asaas. Antes confere se já foi pago.
+- **Dinheiro bloqueado:** um Pix que o Asaas marca como apenas confirmado (bloqueio preventivo) só libera o ingresso quando vira recebido.
 - **Pagamento atrasado:** se ainda houver lugar (e cupom), o ingresso sai. Se não houver, o dinheiro vai para devolução. O mesmo vale para pedido pago duas vezes, pedido cancelado, valor menor ou cupom trocado depois de gerada a cobrança.
 - **Taxa:** a do Pix é somada pelo site (valor fixo e percentual, configurável; começa em R$ 1,59). A do cartão é somada pela página do provedor, e o site não soma nada.
-- **Estorno:** o Pix é devolvido pelo sistema; se o provedor recusar (sem saldo, por exemplo), fica na lista com o botão de tentar de novo. O cartão é estornado no aplicativo do provedor e marcado como feito na lista. A taxa não devolvida pelo provedor entra no caixa como despesa.
+- **Estorno:** o Pix é devolvido pelo sistema; logo depois do pagamento o Asaas recusa por alguns segundos, e o site pede de novo sozinho; enquanto o provedor não conclui, fica na lista como pedida (se a conta exigir autorização de ação crítica, o dinheiro só volta depois de aprovado no painel do Asaas; no sandbox, o código é 000000); se ele recusar (sem saldo, por exemplo), fica com o botão de tentar de novo. O cartão é estornado no aplicativo do provedor e marcado como feito na lista. A taxa não devolvida pelo provedor entra no caixa como despesa.
 
 Ingressos de teste aparecem marcados como **TESTE** na portaria e também são aceitos. Antes de abrir as vendas reais, comece com um banco limpo ou cancele os pedidos de teste.
 
-Falta: integrar Asaas e InfinitePay, receber os avisos deles e tratar contestação de cartão (chargeback).
+Falta: integrar a InfinitePay, receber os avisos (webhooks), tratar contestação de cartão (chargeback) e ligar a produção.
 
 ## Portaria offline
 

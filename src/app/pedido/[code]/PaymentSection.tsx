@@ -3,6 +3,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { CopyLink } from "@/components/CopyButton";
 import type { Payment } from "@/generated/prisma/client";
 import { money } from "@/lib/format";
+import { providerNamed } from "@/lib/payment-providers";
 import { paymentOptions } from "@/lib/payments";
 import { checkAction, payAction, simulateAction } from "./actions";
 
@@ -75,7 +76,7 @@ async function OpenCharge({ code, payment }: { code: string; payment: Payment })
       <ActionForm action={checkAction.bind(null, code)}>
         <button className="btn secondary block">Já paguei, conferir agora</button>
       </ActionForm>
-      {payment.isTest && (
+      {payment.isTest && providerNamed(payment.provider)?.simulate && (
         <ActionForm action={simulateAction.bind(null, code)} className="pay-test">
           <p className="alert warn">Modo de teste: nenhum dinheiro é cobrado.</p>
           <button className="btn block" name="paymentId" value={payment.id}>Simular pagamento aprovado</button>

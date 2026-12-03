@@ -37,7 +37,7 @@ await postgres.initialise();
 await postgres.start();
 try {
   await postgres.createDatabase("teste");
-  const env = { ...process.env, DATABASE_URL: `postgresql://postgres:${password}@127.0.0.1:${port}/teste`, PAYMENT_MODE: "test" };
+  const env = { ...process.env, DATABASE_URL: `postgresql://postgres:${password}@127.0.0.1:${port}/teste`, PAYMENT_MODE: "test", ASAAS_API_KEY: "" };
   const run = (line: string) => spawnSync(line, { stdio: "inherit", shell: true, env }).status ?? 1;
   status = run("npx prisma migrate deploy");
   if (status === 0) status = run(command.map((part) => (part.includes(" ") ? `"${part}"` : part)).join(" "));

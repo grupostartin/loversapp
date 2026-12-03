@@ -277,6 +277,7 @@ model Payment {
   refundError   String        @default("")
   refundStarted DateTime? // trava contra dois estornos ao mesmo tempo
   refundedAt    DateTime?
+  closedAt      DateTime? // encerrada no provedor sem pagamento
   createdAt     DateTime      @default(now())
 
   @@unique([provider, externalId])

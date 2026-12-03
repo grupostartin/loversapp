@@ -2,7 +2,7 @@
 import type { Payment } from "@/generated/prisma/client";
 import { db } from "./db";
 import { assertReserved, cancelOrder, issueOrder, lockOrder, releaseExpired, Unavailable, UserError } from "./orders";
-import { providerFor, providerNamed, type ChargeRef, type ChargeState, type Method } from "./payment-providers";
+import { closingProviders, providerFor, providerNamed, type ChargeRef, type ChargeState, type Method, type RefundOutcome } from "./payment-providers";
 import { withFee } from "./rules";
 
 export const METHOD_LABEL: Record<Method, string> = { PIX: "Pix", CARD: "Cartão" };
@@ -55,7 +55,7 @@ export async function startPayment(orderId: string, method: Method, returnUrl: s
     });
     if (creating) throw new UserError("A cobrança está sendo gerada. Aguarde alguns segundos.");
     const ready = await tx.payment.findFirst({
-      where: { ...same, status: { in: ["PENDING", "EXPIRED"] }, externalId: { not: null }, expiresAt: { gt: new Date() } },
+      where: { ...same, status: { in: ["PENDING", "EXPIRED"] }, externalId: { not: null }, closedAt: null, expiresAt: { gt: new Date() } },
       orderBy: { createdAt: "desc" },
     });
     // A tela mostra uma cobrança por vez; as outras continuam sendo reconhecidas se forem pagas.
@@ -158,7 +158,22 @@ export async function syncPayment(paymentId: string) {
     if (state.status === "REFUNDED") await finishRefund(payment.id);
   } else if (state.status === "PAID") {
     await receive(payment.id, state);
+  } else if (state.status === "CLOSED") {
+    await db.payment.updateMany({
+      where: { id: payment.id, status: { in: ["PENDING", "EXPIRED"] } },
+      data: { status: "EXPIRED", closedAt: new Date() },
+    });
   }
+}
+
+/** Encerra no provedor uma cobrança que não serve mais. Antes confere: se já foi paga, vale o pagamento. */
+export async function closeCharge(paymentId: string) {
+  await syncPayment(paymentId);
+  const payment = await db.payment.findUnique({ where: { id: paymentId } });
+  if (!payment || payment.status !== "EXPIRED" || payment.closedAt || !payment.externalId) return;
+  const provider = providerNamed(payment.provider);
+  if (!provider?.close || !(await provider.close(chargeRef(payment)))) return;
+  await db.payment.update({ where: { id: paymentId }, data: { closedAt: new Date() } });
 }
 
 /** Dá a devolução por feita e lança no caixa a taxa que o provedor não devolve. */
@@ -188,7 +203,7 @@ export async function finishRefund(paymentId: string) {
   });
 }
 
-export type RefundResult = "DONE" | "MANUAL" | "FAILED" | "SKIPPED";
+export type RefundResult = RefundOutcome | "MANUAL" | "FAILED" | "SKIPPED";
 
 /** Tenta devolver pelo provedor. Se ele não estorna por sistema, ou recusar, continua na lista de pendentes. */
 export async function runRefund(paymentId: string): Promise<RefundResult> {
@@ -207,15 +222,25 @@ export async function runRefund(paymentId: string): Promise<RefundResult> {
     data: { refundStarted: new Date() },
   });
   if (claimed.count !== 1) return "SKIPPED";
+  let outcome: RefundOutcome;
   try {
-    await provider.refund(chargeRef(payment));
+    outcome = await provider.refund(chargeRef(payment));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     await db.payment.update({ where: { id: paymentId }, data: { refundStarted: null, refundError: message.slice(0, 200) } });
     return "FAILED";
   }
-  await finishRefund(paymentId);
-  return "DONE";
+  if (outcome === "DONE") {
+    await finishRefund(paymentId);
+  } else {
+    // Continua pendente. Aceita: a conferência periódica dá baixa quando o provedor concluir.
+    // Adiada: solta a trava, e a mesma conferência pede de novo.
+    await db.payment.updateMany({
+      where: { id: paymentId, status: "REFUND_PENDING" },
+      data: { refundError: "", ...(outcome === "LATER" ? { refundStarted: null } : {}) },
+    });
+  }
+  return outcome;
 }
 
 /** Cancela o pedido e já tenta devolver o dinheiro. */
@@ -231,15 +256,19 @@ export async function syncOrder(orderId: string) {
   for (const { id } of open) await syncPayment(id);
 }
 
+// Folga depois do fim da reserva antes de encerrar a cobrança, para quem está terminando de pagar.
+const CLOSE_AFTER = 5 * 60_000;
+
 /**
- * Rotina de segurança, para o caso de um aviso do provedor se perder: libera reservas vencidas,
- * confere cobranças recentes e tenta as devoluções que ainda não foram tentadas.
+ * Rotina de segurança, para o caso de um aviso do provedor se perder: libera reservas vencidas, confere
+ * cobranças recentes, encerra as que não servem mais e acompanha as devoluções.
  */
 export async function reconcile() {
   await releaseExpired();
   const recent = await db.payment.findMany({
     where: {
       externalId: { not: null },
+      closedAt: null,
       OR: [{ status: "PENDING" }, { status: "EXPIRED", expiresAt: { gt: new Date(Date.now() - 2 * 3600_000) } }],
     },
     select: { id: true },
@@ -248,12 +277,37 @@ export async function reconcile() {
   });
   for (const { id } of recent) await attempt(id, () => syncPayment(id));
 
+  const unused = await db.payment.findMany({
+    where: {
+      provider: { in: closingProviders() },
+      status: "EXPIRED",
+      closedAt: null,
+      externalId: { not: null },
+      OR: [
+        { order: { status: { in: ["PAID", "CANCELLED"] } } },
+        { order: { status: "EXPIRED" }, expiresAt: { lt: new Date(Date.now() - CLOSE_AFTER) } },
+      ],
+    },
+    select: { id: true },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+  });
+  for (const { id } of unused) await attempt(id, () => closeCharge(id));
+
   const untried = await db.payment.findMany({
     where: { status: "REFUND_PENDING", refundStarted: null, refundError: "" },
     select: { id: true },
     take: 50,
   });
   for (const { id } of untried) await attempt(id, () => runRefund(id));
+
+  // Devoluções em andamento, ou feitas à mão no painel do provedor.
+  const waiting = await db.payment.findMany({
+    where: { status: "REFUND_PENDING", externalId: { not: null } },
+    select: { id: true },
+    take: 50,
+  });
+  for (const { id } of waiting) await attempt(id, () => syncPayment(id));
 }
 
 async function attempt(id: string, work: () => Promise<unknown>) {

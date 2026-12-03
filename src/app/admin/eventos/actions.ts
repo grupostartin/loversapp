@@ -293,6 +293,8 @@ export async function cancelOrderAction(eventId: string, _state: FormState, data
     const refunds = await cancelAndRefund(order.id);
     if (refunds.includes("MANUAL")) return "Pedido cancelado. Faça o estorno do cartão: está em Caixa > Pagamentos.";
     if (refunds.includes("FAILED")) return "Pedido cancelado, mas a devolução falhou. Veja em Caixa > Pagamentos.";
+    if (refunds.includes("LATER")) return "Pedido cancelado. O provedor ainda não aceita a devolução; o site pede de novo em instantes.";
+    if (refunds.includes("PROCESSING")) return "Pedido cancelado. A devolução foi pedida e está em Caixa > Pagamentos até concluir.";
     return refunds.includes("DONE") ? "Pedido cancelado e dinheiro devolvido." : "Pedido cancelado.";
   });
 }

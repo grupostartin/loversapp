@@ -132,7 +132,7 @@ export function parseBirthDate(value: string, now = new Date()): Date | null {
 }
 
 /** Dia em Brasília (UTC-3), no formato "AAAA-MM-DD". */
-const brasiliaDay = (at: Date) => new Date(at.getTime() - 3 * 3600_000).toISOString().slice(0, 10);
+export const brasiliaDay = (at: Date) => new Date(at.getTime() - 3 * 3600_000).toISOString().slice(0, 10);
 
 /** Idade completa no dia `at`. */
 export function ageOn(birth: Date, at = new Date()): number {

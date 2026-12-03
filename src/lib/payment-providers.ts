@@ -1,5 +1,6 @@
 // O que cada provedor de pagamento precisa saber fazer. O resto do site só conversa com esta interface,
 // para trocar de provedor sem mexer em pedido, estoque ou tela.
+import { asaasPix, asaasSandboxReady } from "./asaas";
 import { testMode } from "./orders";
 
 export type Method = "PIX" | "CARD";
@@ -29,8 +30,13 @@ export interface ChargeRef {
 export type ChargeState =
   | { status: "PENDING" }
   | { status: "REFUNDED" }
+  /** Encerrada no provedor sem pagamento: não pode mais ser paga. */
+  | { status: "CLOSED" }
   /** `amountCents` é o valor da venda; `paidCents`, o que saiu do comprador com a taxa do provedor. */
   | { status: "PAID"; amountCents: number; paidCents?: number; transactionId?: string; receiptUrl?: string };
+
+/** "PROCESSING": pedido aceito, o dinheiro ainda não voltou. "LATER": recusado só por agora, vale insistir. */
+export type RefundOutcome = "DONE" | "PROCESSING" | "LATER";
 
 export interface PaymentProvider {
   name: string;
@@ -41,27 +47,31 @@ export interface PaymentProvider {
   create(request: ChargeRequest): Promise<Charge>;
   /** Pergunta ao provedor a situação da cobrança. É a única fonte aceita para liberar ingresso. */
   check(charge: ChargeRef): Promise<ChargeState>;
-  /** Ausente quando o provedor só estorna pelo aplicativo dele. Falha lança erro. */
-  refund?(charge: ChargeRef): Promise<void>;
+  /** Ausente quando o provedor só estorna pelo aplicativo dele. Falha lança erro. Chamar de novo não pode devolver duas vezes. */
+  refund?(charge: ChargeRef): Promise<RefundOutcome>;
+  /** Impede que uma cobrança sem uso ainda seja paga. `false` se ela já não pode ser encerrada. */
+  close?(charge: ChargeRef): Promise<boolean>;
+  /** Só em ambiente de teste: faz de conta que o comprador pagou. */
+  simulate?(charge: ChargeRef): Promise<void>;
 }
 
-// ---------------------------------------------------------------- Simuladores (PAYMENT_MODE=test)
+// ---------------------------------------------------------------- Simuladores (PAYMENT_MODE=test, sem chave)
 
-type Simulated = { status: "PENDING" | "PAID" | "REFUNDED"; amountCents: number; paidCents: number; refundFails: boolean };
+type Simulated = { status: "PENDING" | "PAID" | "REFUNDED" | "CLOSED"; amountCents: number; paidCents: number; refundFails: boolean; refundWaits: number };
 const globalForSimulator = globalThis as unknown as { laSimulator?: Map<string, Simulated> };
 // Fica só na memória: reiniciar o site apaga os pagamentos simulados.
 const simulated = (globalForSimulator.laSimulator ??= new Map<string, Simulated>());
 
 function entry(reference: string, amountCents: number): Simulated {
   let item = simulated.get(reference);
-  if (!item) simulated.set(reference, (item = { status: "PENDING", amountCents, paidCents: amountCents, refundFails: false }));
+  if (!item) simulated.set(reference, (item = { status: "PENDING", amountCents, paidCents: amountCents, refundFails: false, refundWaits: 0 }));
   return item;
 }
 
 async function simulatedState(charge: ChargeRef): Promise<ChargeState> {
   const item = simulated.get(charge.reference);
   if (!item || item.status === "PENDING") return { status: "PENDING" };
-  if (item.status === "REFUNDED") return { status: "REFUNDED" };
+  if (item.status === "REFUNDED" || item.status === "CLOSED") return { status: item.status };
   return { status: "PAID", amountCents: item.amountCents, paidCents: item.paidCents, transactionId: `sim_tx_${charge.reference}` };
 }
 
@@ -79,6 +89,11 @@ export function simulateRefundFailure(reference: string, fails = true) {
   entry(reference, 0).refundFails = fails;
 }
 
+/** Imita a recusa temporária: o próximo pedido de estorno volta com "tente mais tarde". */
+export function simulateRefundWait(reference: string) {
+  entry(reference, 0).refundWaits = 1;
+}
+
 const simulatedPix: PaymentProvider = {
   name: "simulado-pix",
   method: "PIX",
@@ -92,7 +107,21 @@ const simulatedPix: PaymentProvider = {
   async refund(charge) {
     const item = entry(charge.reference, charge.amountCents);
     if (item.refundFails) throw new Error("Saldo insuficiente para o estorno (simulado).");
+    if (item.refundWaits > 0) {
+      item.refundWaits--;
+      return "LATER";
+    }
     item.status = "REFUNDED";
+    return "DONE";
+  },
+  async close(charge) {
+    const item = entry(charge.reference, charge.amountCents);
+    if (item.status !== "PENDING") return item.status === "CLOSED";
+    item.status = "CLOSED";
+    return true;
+  },
+  async simulate(charge) {
+    simulatePayment(simulatedPix, charge.reference, charge.amountCents);
   },
 };
 
@@ -107,17 +136,25 @@ const simulatedCard: PaymentProvider = {
     return { externalId: `sim_${reference}` };
   },
   check: simulatedState,
+  async simulate(charge) {
+    simulatePayment(simulatedCard, charge.reference, charge.amountCents);
+  },
 };
 
 // ---------------------------------------------------------------- Escolha
 
-const ALL: PaymentProvider[] = [simulatedPix, simulatedCard];
+const ALL: PaymentProvider[] = [asaasPix, simulatedPix, simulatedCard];
+
+/** Provedores cujas cobranças sem uso o site consegue encerrar. */
+export const closingProviders = () => ALL.filter((provider) => provider.close).map((provider) => provider.name);
 
 export const providerNamed = (name: string) => ALL.find((provider) => provider.name === name) ?? null;
 
 /** Provedor que recebe novas cobranças desta forma de pagamento, ou null se ela está desligada. */
 export function providerFor(method: Method): PaymentProvider | null {
-  // Asaas (Pix) e InfinitePay (cartão) entram aqui quando estiverem integrados.
+  // Por enquanto só há teste. A produção do Asaas e a InfinitePay (cartão) entram aqui.
   if (!testMode()) return null;
-  return method === "PIX" ? simulatedPix : simulatedCard;
+  if (method === "CARD") return simulatedCard;
+  // Com uma chave de sandbox, o Pix de teste passa pelo Asaas; sem ela, é simulado dentro do site.
+  return asaasSandboxReady() ? asaasPix : simulatedPix;
 }
