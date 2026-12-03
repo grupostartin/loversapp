@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import type { Companion } from "@/lib/account";
+import { birthDay } from "@/lib/format";
 
 /**
  * Nome e data de nascimento de quem vai com o comprador. O ingresso do comprador
  * usa os dados de "Seus dados", e o CPF só é pedido dele.
  */
-export function TicketHolders({ tickets }: { tickets: { key: string; label: string }[] }) {
+export function TicketHolders({ tickets, companions }: { tickets: { key: string; label: string }[]; companions: Companion[] }) {
   const [mine, setMine] = useState(tickets[0]?.key ?? "");
   if (tickets.length < 2) return null;
   // Só faz sentido perguntar qual é o seu quando há ingressos diferentes no pedido.
@@ -35,13 +37,38 @@ export function TicketHolders({ tickets }: { tickets: { key: string; label: stri
           {ticket.key === mine ? (
             <p className="muted small-text">É o seu: usa os dados acima.</p>
           ) : (
-            <div className="form-grid">
-              <label>Nome completo<input name={`p_${ticket.key}_name`} required maxLength={120} autoComplete="off" /></label>
-              <label>Data de nascimento<input name={`p_${ticket.key}_birth`} required type="date" min="1900-01-01" autoComplete="off" /></label>
-            </div>
+            <Person id={ticket.key} companions={companions} />
           )}
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Um acompanhante. Quem já foi com o comprador antes é preenchido com um toque. */
+function Person({ id, companions }: { id: string; companions: Companion[] }) {
+  const [person, setPerson] = useState<Companion>({ name: "", birthDate: "" });
+  return (
+    <div className="form-grid">
+      {companions.length > 0 && (
+        <label className="full">
+          Já foi com você
+          <select value="" onChange={(event) => setPerson(companions[Number(event.target.value)] ?? person)}>
+            <option value="">Preencher com alguém de uma compra anterior</option>
+            {companions.map((c, index) => (
+              <option key={index} value={index}>{`${c.name} · ${birthDay(new Date(`${c.birthDate}T00:00:00Z`))}`}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        Nome completo
+        <input name={`p_${id}_name`} required maxLength={120} autoComplete="off" value={person.name} onChange={(e) => setPerson({ ...person, name: e.target.value })} />
+      </label>
+      <label>
+        Data de nascimento
+        <input name={`p_${id}_birth`} required type="date" min="1900-01-01" autoComplete="off" value={person.birthDate} onChange={(e) => setPerson({ ...person, birthDate: e.target.value })} />
+      </label>
     </div>
   );
 }

@@ -441,10 +441,6 @@
 .lot-lines .meter { grid-column: 1 / -1; margin: 0; }
 .lot-lines .badge { justify-self: end; }
 
-.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 14px 0 18px; }
-.summary .full { grid-column: 1 / -1; }
-.summary dt { font-size: .74rem; color: var(--muted); }
-.summary dd { margin: 2px 0 0; font-weight: 600; }
 .summary-banner { margin: 0; }
 
 .folds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 12px; align-items: start; }

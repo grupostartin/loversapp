@@ -4,7 +4,7 @@
 -- APAGA: todos os pedidos, cobrancas e ingressos (inclusive cortesias), nomes da lista,
 -- registros da portaria, vendas e entradas de porta no caixa, os cupons e as contas listados
 -- abaixo. Zera os vendidos e reservados dos lotes e o uso dos cupons que ficarem.
--- MANTEM: eventos, banners, setores, lotes, precos, quantidades, taxa do Pix, lancamentos
+-- MANTEM: eventos, banners, produtos, setores, lotes, precos, quantidades, taxa do Pix, lancamentos
 -- manuais do caixa (que nao sejam de teste) e as demais contas.
 --
 -- Nao da para desfazer. Se der qualquer erro, nada e apagado.
@@ -51,6 +51,7 @@ DELETE FROM "CashEntry" WHERE "source" <> 'MANUAL' OR "isTest";
 DELETE FROM "Order"; -- leva junto os itens e as cobrancas
 
 UPDATE "LotPrice" SET "sold" = 0, "reserved" = 0;
+UPDATE "Product" SET "sold" = 0, "reserved" = 0;
 DELETE FROM "Coupon" WHERE upper("code") IN (SELECT upper(code) FROM cupons_teste);
 UPDATE "Coupon" SET "uses" = 0, "held" = 0;
 

@@ -8,18 +8,11 @@ import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { dateTime, eventDate } from "@/lib/format";
 import { eventSituation, salesDeadline, SITUATION_LABEL } from "@/lib/rules";
-import {
-  addProductImage,
-  adminAddNames,
-  adminRemoveName,
-  cancelCourtesy,
-  deleteEvent,
-  issueCourtesy,
-  removeProductImage,
-} from "../actions";
+import { adminAddNames, adminRemoveName, cancelCourtesy, deleteEvent, issueCourtesy } from "../actions";
 import { EventForm } from "../EventForm";
 import { EventStatusBar } from "./EventStatusBar";
 import { LotsTab } from "./LotsTab";
+import { ProductsTab } from "./ProductsTab";
 import { SoldTab } from "./SoldTab";
 
 const TABS = [
@@ -83,44 +76,10 @@ export default async function AdminEvent({
           </div>
         </section>
       )}
-      {aba === "produtos" && <Products eventId={id} />}
+      {aba === "produtos" && <ProductsTab eventId={id} />}
       {aba === "lotes" && <Lots eventId={id} />}
       {aba === "cortesias" && <Courtesies eventId={id} />}
       {aba === "lista" && <List eventId={id} enabled={event.listEnabled} />}
-    </>
-  );
-}
-
-async function Products({ eventId }: { eventId: string }) {
-  const images = await db.eventImage.findMany({ where: { eventId }, orderBy: { position: "asc" } });
-  return (
-    <>
-      <div className="toolbar">
-        <p className="muted">Fotos dos produtos mostradas na página do evento.</p>
-        <Modal label="+ Adicionar imagem" title="Nova imagem de produto">
-          <ActionForm action={addProductImage.bind(null, eventId)} resetOnSuccess>
-            <div className="form-stack">
-              <label>Imagem<input type="file" name="image" required accept="image/jpeg,image/png,image/webp" /><span className="field-hint">Até 5 MB.</span></label>
-              <label>Legenda <small>opcional</small><input name="caption" maxLength={80} placeholder="Copo, abadá, pulseira..." /></label>
-            </div>
-            <div className="form-actions"><button className="btn">Enviar</button></div>
-          </ActionForm>
-        </Modal>
-      </div>
-      <section className="card">
-        <ActionForm action={removeProductImage.bind(null, eventId)} confirm="Remover esta imagem?">
-          {images.length === 0 && <p className="muted">Nenhuma imagem ainda.</p>}
-          <div className="gallery">
-            {images.map((image) => (
-              <figure key={image.id}>
-                <img src={`/api/img/${image.imageId}`} alt={image.caption} />
-                <figcaption>{image.caption}</figcaption>
-                <button className="btn secondary small" name="id" value={image.id}>Remover</button>
-              </figure>
-            ))}
-          </div>
-        </ActionForm>
-      </section>
     </>
   );
 }

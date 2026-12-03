@@ -13,7 +13,7 @@ import {
   resolveSelection,
 } from "../../src/lib/orders";
 import { providerFor, simulatePayment, simulateRefundFailure, simulateRefundWait } from "../../src/lib/payment-providers";
-import { cancelAndRefund, finishRefund, reconcile, runRefund, startPayment, syncPayment } from "../../src/lib/payments";
+import { cancelAndRefund, expireReservations, finishRefund, reconcile, runRefund, startPayment, syncPayment } from "../../src/lib/payments";
 import { linesOnSale } from "../../src/lib/rules";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
@@ -341,31 +341,36 @@ test("com o pagamento desligado não há cobrança", async () => {
   }
 });
 
-/** Como `expire`, mas já passada a folga antes de encerrar a cobrança no provedor. */
-async function expireLongAgo(orderId: string) {
-  await expire(orderId);
-  await db.payment.updateMany({ where: { orderId }, data: { expiresAt: new Date(Date.now() - 10 * 60_000) } });
-}
-
-test("cobrança de reserva vencida é encerrada no provedor, mas não antes da folga", async () => {
+test("reserva vencida: o ingresso volta para o lote e o Pix deixa de valer na hora", async () => {
   const at = await event(10);
   const created = await order(at);
   const id = await start(created.id, "PIX");
-  await expire(created.id);
-  await reconcile();
-  assert.equal((await paymentOf(id)).closedAt, null);
-  await expireLongAgo(created.id);
-  await reconcile();
+  const past = new Date(Date.now() - 1000);
+  await db.order.update({ where: { id: created.id }, data: { reservedUntil: past } });
+  await db.payment.update({ where: { id }, data: { expiresAt: past } });
+  await expireReservations();
+  assert.equal((await orderOf(created.id)).status, "EXPIRED");
+  assert.equal((await lotOf(at)).reserved, 0);
   const closed = await paymentOf(id);
   assert.equal(closed.status, "EXPIRED");
   assert.notEqual(closed.closedAt, null);
+});
+
+test("recomeçar a compra também invalida o Pix da reserva anterior", async () => {
+  const at = await event(10);
+  const user = await db.user.create({ data: { name: "Caio", email: `caio${++serial}@example.com`, passwordHash: "x" } });
+  const first = await order(at, 1, { userId: user.id });
+  const id = await start(first.id, "PIX");
+  await releaseUserReservations(user.id, at.id);
+  await expireReservations();
+  assert.notEqual((await paymentOf(id)).closedAt, null);
 });
 
 test("pago antes de encerrar a cobrança: vale o pagamento", async () => {
   const at = await event(10);
   const created = await order(at);
   const id = await start(created.id, "PIX");
-  await expireLongAgo(created.id);
+  await expire(created.id);
   await payAtProvider(id);
   await reconcile();
   assert.equal((await orderOf(created.id)).status, "PAID");

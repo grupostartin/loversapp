@@ -1,12 +1,44 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EventNotice } from "@/components/EventNotice";
 import { CalendarIcon, PinIcon } from "@/components/Icons";
 import { currentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { dateTime, eventDate, lineDetail, lineLabel, longDate, money } from "@/lib/format";
-import { MAX_TICKETS_PER_ORDER, releaseExpired } from "@/lib/orders";
-import { eventSituation, lineFree, linesOnSale, listAmountDue, salesProblem, SITUATION_LABEL } from "@/lib/rules";
-import { TicketPicker, type PickerSector } from "./TicketPicker";
+import { hasValidTicket, MAX_TICKETS_PER_ORDER, releaseExpired } from "@/lib/orders";
+import { eventSituation, lineFree, linesOnSale, listAmountDue, MAX_PER_PRODUCT, productFree, salesProblem, SITUATION_LABEL } from "@/lib/rules";
+import { SHARE_COVER, SHARE_SIZE, SITE_NAME } from "@/lib/share";
+import { TicketPicker, type PickerProduct, type PickerSector } from "./TicketPicker";
+
+/** Título, descrição e imagem que aparecem quando o link do evento é enviado a alguém. */
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const event = await db.event.findUnique({ where: { slug } });
+  if (!event?.published) return { title: "Evento", robots: { index: false } };
+  const notice = event.status === "CANCELLED" ? "Evento cancelado" : event.status === "POSTPONED" ? "Evento adiado" : "";
+  const description = [notice, eventDate(event), [event.venue, event.city].filter(Boolean).join(", ")]
+    .filter(Boolean)
+    .join(" · ");
+  // O "v" muda quando o banner é trocado, para a prévia antiga não ficar guardada.
+  const image = event.bannerId
+    ? { url: `/api/og/${event.slug}?v=${event.bannerId}`, ...SHARE_SIZE, alt: event.title }
+    : SHARE_COVER;
+  return {
+    title: event.title,
+    description,
+    alternates: { canonical: `/evento/${event.slug}` },
+    openGraph: {
+      type: "website",
+      locale: "pt_BR",
+      siteName: SITE_NAME,
+      url: `/evento/${event.slug}`,
+      title: event.title,
+      description,
+      images: [image],
+    },
+    twitter: { card: "summary_large_image", title: event.title, description, images: [image] },
+  };
+}
 
 export default async function EventPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -14,7 +46,7 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
   const event = await db.event.findUnique({
     where: { slug },
     include: {
-      images: { orderBy: { position: "asc" } },
+      products: { where: { active: true }, orderBy: [{ position: "asc" }, { id: "asc" }] },
       sectors: { orderBy: { position: "asc" }, include: { lots: { include: { prices: true } } } },
     },
   });
@@ -51,6 +83,17 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
   const hasHalf = sectors.some((s) => s.lines.some((line) => line.half));
   const afterLimit = listAmountDue(event, new Date(8.64e15));
   const situation = eventSituation(event);
+  // Com preço, o produto entra na escolha junto dos ingressos; os demais são só vitrine.
+  const selling = situation === "OPEN" ? event.products.filter((product) => product.priceCents > 0) : [];
+  const showcase = event.products.filter((product) => !selling.includes(product));
+  const products: PickerProduct[] = selling.map((product) => ({
+    id: product.id,
+    name: product.name,
+    priceCents: product.priceCents,
+    imageId: product.imageId,
+    free: productFree(product),
+  }));
+  const canBuyAlone = Boolean(user && selling.length && (await hasValidTicket(db, user.id, event.id)));
 
   return (
     <div className="container event-page">
@@ -76,7 +119,15 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
           </div>
         </div>
         {situation === "OPEN" ? (
-          <TicketPicker slug={event.slug} sectors={sectors} max={MAX_TICKETS_PER_ORDER} />
+          <TicketPicker
+            slug={event.slug}
+            sectors={sectors}
+            max={MAX_TICKETS_PER_ORDER}
+            products={products}
+            maxPerProduct={MAX_PER_PRODUCT}
+            canBuyAlone={canBuyAlone}
+            loggedIn={!!user}
+          />
         ) : (
           <section className="card picker" id="ingressos">
             <h2>{SITUATION_LABEL[situation]}</h2>
@@ -97,14 +148,14 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
               </p>
             )}
           </section>
-          {event.images.length > 0 && (
+          {showcase.length > 0 && (
             <section className="card">
               <h2>Produtos do evento</h2>
               <div className="gallery">
-                {event.images.map((image) => (
-                  <figure key={image.id}>
-                    <img src={`/api/img/${image.imageId}`} alt={image.caption || "Produto do evento"} />
-                    {image.caption && <figcaption>{image.caption}</figcaption>}
+                {showcase.map((product) => (
+                  <figure key={product.id}>
+                    {product.imageId && <img src={`/api/img/${product.imageId}`} alt={product.name || "Produto do evento"} />}
+                    {product.name && <figcaption>{product.name}</figcaption>}
                   </figure>
                 ))}
               </div>

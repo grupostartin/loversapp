@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { BrandMark } from "@/components/BrandMark";
 import { COMPANY } from "@/lib/company";
-import { phone } from "@/lib/format";
-import { helpLink, SUPPORT_PHONE, supportLink } from "@/lib/support";
+import { helpLink, supportLink } from "@/lib/support";
 
 const outside = { target: "_blank", rel: "noreferrer" };
 
@@ -43,7 +42,7 @@ export function SiteFooter() {
           </Link>
           <p>Seu ingresso no celular, com QR Code. A noite é nossa.</p>
           <div className="footer-social">
-            <a href={helpLink} {...outside} aria-label={`WhatsApp ${phone(SUPPORT_PHONE)}`}>
+            <a href={helpLink} {...outside} aria-label="Falar no WhatsApp">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 3.500a8.500 8.500 0 0 0-7.300 12.800L3.500 20.500l4.300-1.100A8.500 8.500 0 1 0 12 3.500z" />
                 <path d="M9 8.200c-.8.600-.7 2.100.3 3.600 1.100 1.700 2.600 3 4.300 3.500 1.100.3 2-.2 2.200-1.100l-2-1-.9.900c-1.300-.6-2.300-1.600-2.900-2.900l.9-.9-.9-2.100z" />

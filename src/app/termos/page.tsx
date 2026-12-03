@@ -15,7 +15,7 @@ export default function Terms() {
 
       <h2>Conta</h2>
       <ul>
-        <li>Para comprar e para ver seus ingressos é preciso ter uma conta.</li>
+        <li>Para comprar e para ver seus ingressos é preciso ter uma conta. Cada CPF pode ter uma conta só.</li>
         <li>Informe dados verdadeiros e guarde sua senha. O que for feito com a sua conta é considerado feito por você.</li>
         <li>Se esquecer a senha, fale com o suporte. Podemos pedir informações para confirmar que a conta é sua.</li>
       </ul>
@@ -25,7 +25,7 @@ export default function Terms() {
         <li>O preço depende do evento, do setor e do lote à venda no momento. Cada pedido aceita até {MAX_TICKETS_PER_ORDER} ingressos.</li>
         <li>
           Ao criar o pedido, os ingressos ficam reservados por {RESERVATION_MINUTES} minutos. Sem pagamento nesse prazo, a
-          reserva acaba e eles voltam para a venda.
+          reserva acaba, o código Pix deixa de valer e eles voltam para a venda.
         </li>
         <li>A taxa do meio de pagamento é paga pelo comprador. O valor do Pix aparece antes de pagar; a do cartão e o parcelamento aparecem na página do cartão.</li>
         <li>Os ingressos são liberados depois que o provedor de pagamento confirma o valor.</li>
@@ -45,6 +45,13 @@ export default function Terms() {
         <li>A entrada de menores de idade segue a legislação e a classificação informada para o evento.</li>
         <li>A entrada e a permanência seguem a lei e as regras de segurança do local.</li>
         <li>Quem entra pela lista de convidados segue o horário e o valor informados na página do evento.</li>
+      </ul>
+
+      <h2>Produtos</h2>
+      <ul>
+        <li>Produtos do evento são vendidos à parte do ingresso: junto na compra ou depois, para quem já tem ingresso daquele evento.</li>
+        <li>A retirada é na portaria do evento, mostrando o QR Code de um ingresso seu. Não há entrega em outro lugar.</li>
+        <li>Cupons valem só para ingressos.</li>
       </ul>
 
       <h2>Mudanças, adiamento e cancelamento</h2>

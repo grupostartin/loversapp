@@ -1,7 +1,19 @@
 // Tipos compartilhados entre a portaria (celular) e a API.
 import { onlyDigits, searchableName, type DiscountTypeName } from "./rules";
 
+export interface DoorProduct {
+  id: string; // item do pedido
+  group: string; // liga o produto aos ingressos da mesma pessoa
+  name: string;
+  quantity: number;
+  deliveredAt: string | null;
+}
+
+/** De quem é a compra: a conta, para juntar pedidos diferentes; sem conta, o próprio pedido. */
+export const doorGroup = (order: { id: string; userId: string | null }) => order.userId ?? order.id;
+
 export interface DoorTicket {
+  group?: string; // `?`: dados guardados no aparelho antes dos produtos não têm
   id: string;
   hash: string; // SHA-256 do conteúdo do QR; o código em si nunca é baixado
   name: string;
@@ -30,6 +42,7 @@ export interface DoorManifest {
   };
   tickets: DoorTicket[];
   guests: DoorGuest[];
+  products?: DoorProduct[];
 }
 
 // ---------------------------------------------------------------- Quem esqueceu o QR Code

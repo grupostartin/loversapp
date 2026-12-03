@@ -12,14 +12,17 @@ export default async function MyTickets() {
   // deixaria qualquer pessoa criar conta com o e-mail alheio e ver os ingressos.
   const orders = await db.order.findMany({
     where: { userId: user.id },
-    include: { event: true },
+    include: { event: true, products: true },
     orderBy: { createdAt: "desc" },
   });
 
   return (
     <div className="container medium">
       <section className="card">
-        <h1>Meus ingressos</h1>
+        <div className="row between">
+          <h1>Meus ingressos</h1>
+          <Link href="/minha-conta" className="btn secondary small">Minha conta</Link>
+        </div>
         {orders.length === 0 && <p className="muted">Você ainda não fez compras com esta conta.</p>}
         {orders.map((order) => (
           <Link key={order.id} href={`/pedido/${order.code}`} className="ticket-line">
@@ -30,6 +33,14 @@ export default async function MyTickets() {
                 {eventDate(order.event)} · {ORDER_STATUS_LABEL[order.status]}
                 {order.event.status !== "ACTIVE" && ` · Evento ${SITUATION_LABEL[order.event.status].toLowerCase()}`}
               </span>
+              {order.products.length > 0 && (
+                <>
+                  <br />
+                  <span className="muted small-text">
+                    Produtos: {order.products.map((p) => `${p.quantity}x ${p.name}${p.deliveredAt ? " (retirado)" : ""}`).join(", ")}
+                  </span>
+                </>
+              )}
             </span>
             <span className="btn small">Abrir</span>
           </Link>

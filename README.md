@@ -26,7 +26,7 @@ Conferências: `npm test`, `npm run test:db`, `npm run typecheck` e `npm run bui
 
 `scripts/limpar-testes.sql` zera pedidos, cobranças, ingressos, cortesias, lista, portaria, vendas no caixa e os vendidos dos lotes; apaga as contas e os cupons de teste listados no começo do arquivo. Eventos, lotes e preços ficam. Rodar uma vez, antes das vendas reais: no Coolify, banco `loversapp-db` > Terminal, abrir `psql -U postgres -d loversapp`, colar o arquivo inteiro e sair com `\q`. Não tem como desfazer; antes, faça uma cópia com `pg_dump -U postgres -d loversapp -Fc -f /var/lib/postgresql/antes-da-limpeza.dump`. Ele se recusa a rodar se houver venda com dinheiro de verdade.
 
-A página de compra (`/evento/[slug]`) segue sempre esta ordem, em uma coluna: banner, data e local, ingressos, informações e produtos.
+A página de compra (`/evento/[slug]`) segue sempre esta ordem, em uma coluna: banner, data e local, ingressos (com os produtos à venda logo abaixo), informações e a vitrine dos produtos sem preço.
 
 ## Endereços
 
@@ -34,6 +34,7 @@ A página de compra (`/evento/[slug]`) segue sempre esta ordem, em uma coluna: b
 | --- | --- |
 | `/` | Site público |
 | `/meus-ingressos` | Cliente (exige conta) |
+| `/minha-conta` | Dados, e-mail, senha e exclusão da conta |
 | `/termos`, `/privacidade`, `/reembolso` | Textos legais (público) |
 | `/p/nome` | Link único do promotor (`?evento=slug` abre direto um evento) |
 | `/admin` | Administrador |
@@ -73,12 +74,12 @@ Sem `ASAAS_API_KEY`, o Pix é simulado dentro do site, e é assim que `npm run t
 | Cobrança, liberação do ingresso e estorno | `src/lib/payments.ts` |
 | Provedores (interface e simuladores) | `src/lib/payment-providers.ts` |
 | Pix pelo Asaas | `src/lib/asaas.ts` |
-| Conferência automática a cada minuto | `src/instrumentation.ts` |
+| Rotinas automáticas (reservas a cada 10 s, provedores a cada minuto) | `src/instrumentation.ts` |
 | Taxa e estornos no painel | Fluxo de caixa > **Pagamentos e taxas** |
 
-- **Reserva:** ao criar o pedido, o ingresso fica preso por 15 minutos; o cupom também, ao ser aplicado. Reservado conta como ocupado: um lote todo reservado abre o seguinte, e volta se a reserva vencer. Cada pessoa tem uma reserva por evento.
+- **Reserva:** ao criar o pedido, o ingresso (e o produto) fica preso por 15 minutos; o cupom também, ao ser aplicado. Reservado conta como ocupado: um lote todo reservado abre o seguinte, e volta se a reserva vencer. Cada pessoa tem uma reserva por evento.
 - **Liberação:** o ingresso só sai depois que o site pergunta ao provedor e ele confirma o valor. Os avisos (webhooks) dos provedores, quando existirem, devem apenas chamar `syncPayment`.
-- **Cobrança sem uso:** quando o pedido não aceita mais pagamento (pago por outra forma, cancelado, ou 5 minutos depois do fim da reserva), o site apaga o Pix no Asaas. Antes confere se já foi pago.
+- **Sem pagamento em 15 minutos:** o ingresso volta para o lote e o Pix deixa de valer (a rotina de 10 segundos apaga a cobrança no Asaas). O mesmo quando o pedido é pago por outra forma ou cancelado. Antes de apagar, o site confere se já foi pago.
 - **Dinheiro bloqueado:** um Pix que o Asaas marca como apenas confirmado (bloqueio preventivo) só libera o ingresso quando vira recebido.
 - **Pagamento atrasado:** se ainda houver lugar (e cupom), o ingresso sai. Se não houver, o dinheiro vai para devolução. O mesmo vale para pedido pago duas vezes, pedido cancelado, valor menor ou cupom trocado depois de gerada a cobrança.
 - **Taxa:** a do Pix é somada pelo site (valor fixo e percentual, configurável; começa em R$ 1,59). A do cartão é somada pela página do provedor, e o site não soma nada.
@@ -95,10 +96,27 @@ Falta: integrar a InfinitePay, receber os avisos (webhooks), tratar contestaçã
 3. **Limite:** aparelhos offline não conversam entre si, então o mesmo ingresso pode passar em duas portas. Os casos aparecem em "Conflitos da sincronização". Sem internet, prefira uma única porta.
 4. Ingressos vendidos depois da última atualização não são reconhecidos offline.
 5. Não limpe os dados do navegador enquanto houver leituras aguardando envio.
+6. **Privacidade:** ao sair da conta (ou se a sessão expirar), os nomes baixados são apagados do aparelho. Leituras ainda não enviadas continuam na fila, sem o nome; a tela de saída avisa. Dados de eventos antigos saem sozinhos depois de 2 dias.
+7. **Produtos:** ao ler o ingresso (ou achar a pessoa em "Sem QR Code"), aparecem os produtos dela, com o botão **Entregar**. Cada um é entregue uma vez só, também offline.
 
 ## Cliente sem o QR Code
 
 Na portaria, aba **Sem QR Code**: busque pelo nome ou pelo CPF completo. O CPF é o de quem comprou e traz todos os ingressos da compra (acompanhante não informa CPF). **Conferir** abre os dados da pessoa; a entrada só é liberada depois de marcar que o documento com foto foi conferido. Funciona offline, e o aparelho guarda só um código derivado do CPF. A entrada fica registrada como feita sem QR Code (usuário, aparelho e horário), e quem apresentar o QR depois vê esse aviso quando estiver com internet.
+
+## Conta e compra
+
+- **Um CPF por conta.** O cadastro pede o CPF; conta antiga sem CPF informa na próxima compra. Errou ou usaram o CPF de outra pessoa: Equipe > **CPF de cliente** (confira o documento; vazio libera).
+- **Compra rápida:** o formulário vem preenchido com a conta e a última compra, e oferece os acompanhantes de antes.
+- **Minha conta:** editar dados, trocar e-mail e senha, excluir a conta. A exclusão espera os ingressos e produtos de eventos futuros serem usados e devoluções terminarem; os pedidos ficam guardados, sem ligação com a conta.
+- **Sem troca de titularidade** de ingresso (decisão de produto).
+
+## Produtos
+
+- No evento, aba **Produtos**: nome, preço, quantidade total e foto. Sem preço, só aparece na página. Tamanhos diferentes são produtos diferentes.
+- Vendidos junto com o ingresso, ou depois para quem já tem ingresso pago daquele evento. Até 10 unidades de cada por pedido, enquanto as vendas do evento estiverem abertas.
+- Cupom vale só para ingressos. No caixa, "Ingressos" e "Produtos" entram separados.
+- **Retirada na portaria**, mostrando o ingresso. Pedido com produto entregue não pode ser cancelado no painel.
+- Se cancelar o único ingresso de quem comprou produto em outro pedido, o painel avisa: cancele o outro ou combine a retirada.
 
 ## Regras
 
@@ -123,12 +141,21 @@ Na portaria, aba **Sem QR Code**: busque pelo nome ou pelo CPF completo. O CPF �
 - **Desistência:** até 7 dias depois do pagamento e até 48 horas antes do evento (`src/lib/rules.ts`). Em "Ingressos vendidos" aparece se o pedido está no prazo; quem cancela é o admin. Pela política publicada, no evento adiado o pedido vale até 48 horas antes da nova data (a qualquer momento sem data), e pedido com ingresso já usado não é reembolsado.
 - Horários seguem o de Brasília.
 
+## Prévia do link, ícone e páginas de erro
+
+- Link de **evento**: título, data, local e o **banner do evento** (`/api/og/[slug]`, recortado em 1200 x 630). Evento sem banner usa a capa do site.
+- Demais páginas: `public/og-capa.jpg` (degradê preto e vermelho com a logo no centro).
+- O endereço completo das imagens vem de `APP_URL`. O WhatsApp guarda a prévia por um tempo.
+- Ícones: `src/app/icon.svg`, `favicon.ico`, `apple-icon.png` e `public/icons/`.
+- `robots.txt`, `sitemap.xml`, `manifest` e as páginas de "não encontrada" e de erro estão em `src/app`.
+
 ## Termos, privacidade e suporte
 
 - Textos em `src/app/termos`, `src/app/privacidade` e `src/app/reembolso`.
 - Nome, CNPJ, endereço e e-mail de quem vende: `src/lib/company.ts`. Falta a rua e o número no endereço.
 - Mudou uma regra de venda ou um dado pessoal coletado: atualize o texto e a data `LEGAL_UPDATED` no mesmo arquivo. Os textos são um rascunho; vale a revisão de um advogado.
 - O cadastro exige aceitar os termos e a privacidade, e grava a data do aceite. Contas antigas ficam sem essa data.
+- O número do WhatsApp não aparece escrito: só o botão que abre a conversa (também nos contatos de compradores no painel).
 - O rodapé e o botão flutuante do WhatsApp (`src/components/SiteExtras.tsx`) não aparecem no painel, no promotor nem na portaria.
 
 ## Formulários

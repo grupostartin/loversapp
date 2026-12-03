@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { cpfKey, findTickets, parseDoorQuery, type DoorTicket } from "@/lib/door";
+import { cpfKey, findTickets, parseDoorQuery, type DoorProduct, type DoorTicket } from "@/lib/door";
 import { dateTime } from "@/lib/format";
+import { Products } from "./Products";
 import { sha256 } from "./sha256";
 
 const LIMIT = 30;
@@ -11,11 +12,17 @@ const LIMIT = 30;
 export function TicketSearch({
   eventId,
   tickets,
+  products,
+  notes,
   onConfirm,
+  onDeliver,
 }: {
   eventId: string;
   tickets: DoorTicket[] | null;
+  products: DoorProduct[];
+  notes: Record<string, string>;
   onConfirm: (ticket: DoorTicket) => void;
+  onDeliver: (item: DoorProduct, person: string) => void;
 }) {
   const [text, setText] = useState("");
   const [hashed, setHashed] = useState({ cpf: "", hash: "" });
@@ -37,6 +44,11 @@ export function TicketSearch({
   if (tickets && "words" in query) found = findTickets(tickets, query);
   if (tickets && cpf && hashed.cpf === cpf) found = findTickets(tickets, { cpfHash: hashed.hash });
   const selected = tickets?.find((ticket) => ticket.id === chosen);
+  // Uma pessoa pode ter vários ingressos na busca; os produtos dela aparecem uma vez só.
+  const owners = new Map<string, string>();
+  for (const ticket of found?.slice(0, LIMIT) ?? []) {
+    if (ticket.group && !ticket.cancelled && !owners.has(ticket.group)) owners.set(ticket.group, ticket.buyer || ticket.name);
+  }
 
   return (
     <section>
@@ -74,6 +86,17 @@ export function TicketSearch({
         ))}
       </ul>
       {found && found.length > LIMIT && <p className="muted small-text">Digite mais para refinar a busca.</p>}
+      {[...owners].map(([group, person]) => {
+        const items = products.filter((item) => item.group === group);
+        return (
+          items.length > 0 && (
+            <section className="card" key={group}>
+              <h3>Produtos de {person}</h3>
+              <Products items={items} notes={notes} onDeliver={(item) => onDeliver(item, person)} />
+            </section>
+          )
+        );
+      })}
       {selected && (
         <ConfirmEntry
           ticket={selected}

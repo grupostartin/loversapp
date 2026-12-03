@@ -74,10 +74,11 @@ export async function startPayment(orderId: string, method: Method, returnUrl: s
 
   try {
     const event = await db.event.findUniqueOrThrow({ where: { id: order.eventId }, select: { title: true } });
+    const what = order.items.length === 0 ? "Produtos" : order.products.length ? "Ingressos e produtos" : "Ingressos";
     const charge = await option.provider.create({
       reference: payment.id,
       amountCents: option.amountCents,
-      description: `Ingressos - ${event.title}`,
+      description: `${what} - ${event.title}`,
       expiresAt: payment.expiresAt,
       buyer: { name: order.buyerName, cpf: order.buyerCpf, email: order.buyerEmail, phone: order.buyerPhone },
       returnUrl,
@@ -257,8 +258,35 @@ export async function syncOrder(orderId: string) {
   for (const { id } of open) await syncPayment(id);
 }
 
-// Folga depois do fim da reserva antes de encerrar a cobrança, para quem está terminando de pagar.
-const CLOSE_AFTER = 5 * 60_000;
+/**
+ * Apaga no provedor as cobranças que não podem mais ser pagas: pedido pago, cancelado ou com a reserva
+ * vencida. Com `since`, só as que venceram a partir dali.
+ */
+async function closeUnused(since?: Date) {
+  const unused = await db.payment.findMany({
+    where: {
+      provider: { in: closingProviders() },
+      status: "EXPIRED",
+      closedAt: null,
+      externalId: { not: null },
+      order: { status: { in: ["PAID", "CANCELLED", "EXPIRED"] } },
+      ...(since ? { expiresAt: { gt: since } } : {}),
+    },
+    select: { id: true },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+  });
+  for (const { id } of unused) await attempt(id, () => closeCharge(id));
+}
+
+/**
+ * Roda a cada poucos segundos: reserva vencida devolve o ingresso para o lote e o Pix dela deixa de
+ * valer na hora. O que falhar aqui a conferência completa tenta de novo.
+ */
+export async function expireReservations() {
+  await releaseExpired();
+  await closeUnused(new Date(Date.now() - 10 * 60_000));
+}
 
 /**
  * Rotina de segurança, para o caso de um aviso do provedor se perder: libera reservas vencidas, confere
@@ -278,22 +306,7 @@ export async function reconcile() {
   });
   for (const { id } of recent) await attempt(id, () => syncPayment(id));
 
-  const unused = await db.payment.findMany({
-    where: {
-      provider: { in: closingProviders() },
-      status: "EXPIRED",
-      closedAt: null,
-      externalId: { not: null },
-      OR: [
-        { order: { status: { in: ["PAID", "CANCELLED"] } } },
-        { order: { status: "EXPIRED" }, expiresAt: { lt: new Date(Date.now() - CLOSE_AFTER) } },
-      ],
-    },
-    select: { id: true },
-    orderBy: { createdAt: "desc" },
-    take: 50,
-  });
-  for (const { id } of unused) await attempt(id, () => closeCharge(id));
+  await closeUnused();
 
   // Só quem estorna por sistema: as devoluções manuais ficam pendentes por dias e ocupariam a fila.
   const untried = await db.payment.findMany({

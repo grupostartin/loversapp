@@ -36,7 +36,7 @@ export function SiteHeader({ panelHref, loggedIn, testMode }: { panelHref: strin
     ["/meus-ingressos", "Meus ingressos"],
     ...(panelHref ? ([[panelHref, "Meu painel"]] as [string, string][]) : []),
     ...(loggedIn
-      ? ([["/sair", "Sair"]] as [string, string][])
+      ? ([["/minha-conta", "Minha conta"], ["/sair", "Sair"]] as [string, string][])
       : ([["/entrar", "Entrar"], ["/cadastro", "Criar conta"]] as [string, string][])),
   ];
   // Transparente sobre a hero; com fundo no restante.

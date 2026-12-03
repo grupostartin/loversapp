@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PurgeDoorData } from "@/components/DoorData";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { eventDate } from "@/lib/format";
@@ -16,6 +17,7 @@ export default async function Door() {
       {user.role === "ADMIN" && (
         <Link href="/admin" className="btn secondary back-link">← Voltar ao painel admin</Link>
       )}
+      <PurgeDoorData keep={events.map((event) => event.id)} />
       <h1>Portaria</h1>
       <p className="muted">Abra o evento com internet antes de começar, para o celular baixar os dados do modo offline.</p>
       {events.length === 0 && <p className="card muted">Nenhum evento próximo.</p>}

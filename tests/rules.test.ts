@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cpfKey, findTickets, parseDoorQuery } from "../src/lib/door";
-import { fromLocalInput, parseMoney, toLocalInput } from "../src/lib/format";
+import { fromLocalInput, localPhone, parseMoney, toLocalInput, whatsappLink } from "../src/lib/format";
 import {
   ageOn,
   buildHolders,
@@ -280,4 +280,13 @@ test("portaria: pelo CPF vem a compra toda; pelo nome, o titular primeiro", () =
   assert.deepEqual(names(findTickets(tickets, { words: ["ana", "souza"] })), ["Ana Souza", "Bruno Lima"]);
   assert.deepEqual(names(findTickets(tickets, { words: ["bruno"] })), ["Bruno Lima"]);
   assert.deepEqual(findTickets(tickets, { words: ["carlos"] }), []);
+});
+
+test("WhatsApp: o 55 entra uma vez só, mesmo quando o comprador já digitou", () => {
+  assert.equal(localPhone("5531999998888"), "31999998888");
+  assert.equal(localPhone("031999998888"), "31999998888");
+  assert.equal(localPhone("55999998888"), "55999998888"); // DDD 55 não é o código do país
+  for (const typed of ["31999998888", "5531999998888", "+55 (31) 99999-8888"]) {
+    assert.equal(whatsappLink(typed.replace(/\D/g, "")), "https://wa.me/5531999998888");
+  }
 });

@@ -3,7 +3,7 @@ import { CopyLink } from "@/components/CopyButton";
 import { Modal } from "@/components/Modal";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { dateTime, money, phone } from "@/lib/format";
+import { dateTime, money, whatsappLink } from "@/lib/format";
 import { promoterReport } from "@/lib/promoter-report";
 import { appUrl } from "@/lib/url";
 
@@ -85,7 +85,7 @@ export default async function PromoterSales({ searchParams }: { searchParams: Pr
                         {!event && ` · ${sale.event}`}
                       </small>
                       <small>
-                        <a href={`https://wa.me/55${sale.phone}`} target="_blank" rel="noreferrer">{phone(sale.phone)}</a>
+                        <a href={whatsappLink(sale.phone)} target="_blank" rel="noreferrer"><u>WhatsApp</u></a>
                         {" · "}
                         <Link href={`/pedido/${sale.code}`}>Ver pedido</Link>
                       </small>

@@ -32,6 +32,10 @@ export function dateTime(date: Date | string): string {
   }).format(new Date(date));
 }
 
+/** Só a hora, para prazos do mesmo dia: "22:15". */
+export const clock = (date: Date) =>
+  new Intl.DateTimeFormat("pt-BR", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit" }).format(date);
+
 /** Data de nascimento (coluna DATE, meia-noite UTC): não pode passar pelo fuso de Brasília. */
 export function birthDay(date: Date): string {
   return new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" }).format(date);
@@ -118,6 +122,38 @@ export const ORDER_STATUS_LABEL = {
   CANCELLED: "Cancelado",
   EXPIRED: "Reserva expirada",
 } as const;
+
+/** WhatsApp digitado com ou sem o 55 do Brasil (ou um zero antes do DDD) -> só DDD e número. */
+export function localPhone(digits: string): string {
+  const trimmed = digits.replace(/^0+/, "");
+  // Com 10 ou 11 números, um 55 no começo é o DDD do Rio Grande do Sul, não o país.
+  return trimmed.length >= 12 && trimmed.startsWith("55") ? trimmed.slice(2) : trimmed;
+}
+
+/** Abre a conversa no WhatsApp. Número com mais de 11 dígitos depois de limpo já traz o país. */
+export function whatsappLink(digits: string, text?: string): string {
+  const local = localPhone(digits.replace(/\D/g, ""));
+  const number = local.length > 11 ? local : `55${local}`;
+  return `https://wa.me/${number}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
+}
+
+/** CPF enquanto é digitado: "529.982.247-25". */
+export function formatCpf(value: string): string {
+  const d = value.replace(/\D/g, "").slice(0, 11);
+  return [d.slice(0, 3), d.slice(3, 6), d.slice(6, 9)].filter(Boolean).join(".") + (d.length > 9 ? `-${d.slice(9)}` : "");
+}
+
+/** WhatsApp enquanto é digitado: "(31) 99999-8888". */
+export function formatPhone(value: string): string {
+  const all = value.replace(/\D/g, "").slice(0, 13);
+  const country = all.length > 11 && all.startsWith("55");
+  if (all.length > 11 && !country) return all;
+  const d = country ? all.slice(2) : all;
+  if (d.length <= 2) return d;
+  const split = d.length > 10 ? 7 : 6;
+  const body = d.length > split ? `${d.slice(2, split)}-${d.slice(split)}` : d.slice(2);
+  return `${country ? "+55 " : ""}(${d.slice(0, 2)}) ${body}`;
+}
 
 /** "31999998888" -> "(31) 99999-8888". Outros formatos voltam como vieram. */
 export function phone(digits: string): string {

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
 import { db } from "@/lib/db";
-import { birthDay, dateTime, lineTitle, money, ORDER_STATUS_LABEL, phone } from "@/lib/format";
+import { birthDay, dateTime, lineTitle, money, ORDER_STATUS_LABEL, whatsappLink } from "@/lib/format";
 import { canWithdraw } from "@/lib/rules";
 import { cancelOrderAction } from "../actions";
 
@@ -29,6 +29,7 @@ export async function SoldTab({ eventId, query }: { eventId: string; query: stri
       include: {
         items: { include: { lot: { include: { sector: true } } } },
         tickets: { select: { id: true, holderName: true, holderBirthDate: true } },
+        products: { orderBy: { name: "asc" } },
         promoter: { include: { user: { select: { name: true } } } },
       },
       orderBy: { createdAt: "desc" },
@@ -70,12 +71,15 @@ export async function SoldTab({ eventId, query }: { eventId: string; query: stri
               <dl className="buyer-contact">
                 <div><dt>E-mail</dt><dd><a href={`mailto:${order.buyerEmail}`}>{order.buyerEmail}</a></dd></div>
                 <div>
-                  <dt>Telefone</dt>
-                  <dd><a href={`https://wa.me/55${order.buyerPhone}`} target="_blank" rel="noreferrer">{phone(order.buyerPhone)}</a></dd>
+                  <dt>WhatsApp</dt>
+                  <dd><a className="btn secondary small" href={whatsappLink(order.buyerPhone)} target="_blank" rel="noreferrer">Abrir conversa</a></dd>
                 </div>
               </dl>
               <p className="buyer-items">
-                {order.items.map((item) => `${item.quantity}x ${item.lot.sector.name} · ${item.lot.name} · ${lineTitle(item)}`).join(", ")}
+                {[
+                  ...order.items.map((item) => `${item.quantity}x ${item.lot.sector.name} · ${item.lot.name} · ${lineTitle(item)}`),
+                  ...order.products.map((p) => `${p.quantity}x ${p.name}${p.deliveredAt ? " (entregue)" : ""}`),
+                ].join(", ")}
               </p>
               {order.status === "PAID" && order.paidAt && event.status === "ACTIVE" && (
                 <p className="muted small-text">

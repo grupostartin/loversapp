@@ -16,12 +16,15 @@ export function ActionForm({
   className,
   confirm,
   resetOnSuccess,
+  keepOpen,
 }: {
   action: Action;
   children: ReactNode;
   className?: string;
   confirm?: string;
   resetOnSuccess?: boolean;
+  /** Dentro de um popup, não fecha ao dar certo: a mensagem de resultado fica à vista. */
+  keepOpen?: boolean;
 }) {
   const [initial] = useState<FormState>(() => ({}));
   const [state, dispatch] = useActionState(action, initial);
@@ -41,8 +44,8 @@ export function ActionForm({
 
   // Dentro de um popup, ele fecha sozinho quando a ação termina sem erro.
   useEffect(() => {
-    if (state !== initial && !state.error) closeModal?.();
-  }, [state, initial, closeModal]);
+    if (state !== initial && !state.error && !keepOpen) closeModal?.();
+  }, [state, initial, closeModal, keepOpen]);
 
   return (
     <form

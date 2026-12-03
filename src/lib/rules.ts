@@ -26,6 +26,12 @@ export interface LotLike<L extends LineLike = LineLike> {
 export type LotStatus = "ACTIVE" | "WAITING" | "SCHEDULED" | "SOLD_OUT" | "HELD" | "EXPIRED" | "CLOSED";
 export type LineStatus = "ACTIVE" | "SOLD_OUT" | "HELD" | "WAITING";
 
+export const MAX_PER_PRODUCT = 10;
+
+/** Quanto de um produto ainda pode ser comprado. */
+export const productFree = (product: { quantity: number; sold: number; reserved: number }) =>
+  Math.max(0, product.quantity - product.sold - product.reserved);
+
 /** Quantas unidades ainda podem ser compradas: o que está reservado conta como ocupado. */
 export const lineFree = (line: LineLike) => Math.max(0, line.quantity - line.sold - (line.reserved ?? 0));
 

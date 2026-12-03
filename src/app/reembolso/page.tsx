@@ -15,7 +15,7 @@ export default function Refunds() {
       <ul>
         <li>Em compras feitas a menos de {REFUND_HOURS_BEFORE} horas do evento não há reembolso por desistência.</li>
         <li>Depois do prazo, e em caso de não comparecimento, não há reembolso.</li>
-        <li>Pedido com ingresso já usado na portaria não é reembolsado.</li>
+        <li>Pedido com ingresso já usado ou produto já entregue na portaria não é reembolsado.</li>
       </ul>
 
       <h2>Como pedir</h2>

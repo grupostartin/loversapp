@@ -4,7 +4,7 @@ import { Modal } from "@/components/Modal";
 import type { Event } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { cancellationSummary } from "@/lib/events";
-import { eventDate, money, phone, toLocalInput } from "@/lib/format";
+import { eventDate, money, toLocalInput, whatsappLink } from "@/lib/format";
 import { eventSituation, SITUATION_LABEL } from "@/lib/rules";
 import { cancelEventAction, postponeEventAction, publishEvent, resumeEventAction } from "../actions";
 
@@ -123,15 +123,10 @@ async function Notify({ event }: { event: Event }) {
     <ul className="door-list">
       {orders.map((order) => {
         const text = `Olá, ${order.buyerName.split(" ")[0]}! Aviso da LoversApp: ${news}${event.statusNote ? ` ${event.statusNote}` : ""}`;
-        const to = order.buyerPhone.length > 11 ? order.buyerPhone : `55${order.buyerPhone}`;
         return (
           <li key={order.id}>
-            <span>
-              <strong>{order.buyerName}</strong>
-              <br />
-              <span className="muted small-text">{phone(order.buyerPhone)}</span>
-            </span>
-            <a className="btn small" href={`https://wa.me/${to}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">WhatsApp</a>
+            <strong>{order.buyerName}</strong>
+            <a className="btn small" href={whatsappLink(order.buyerPhone, text)} target="_blank" rel="noreferrer">WhatsApp</a>
           </li>
         );
       })}

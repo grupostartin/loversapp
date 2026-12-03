@@ -1,6 +1,8 @@
 // Check-in usado tanto na leitura online quanto na sincronização do que foi lido offline.
 import { createHash } from "node:crypto";
+import type { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
+import { doorGroup, type DoorProduct } from "./door";
 import { birthDay, CATEGORY_LABEL, dateTime, money } from "./format";
 import { ageOn, listAmountDue, maskCpf } from "./rules";
 
@@ -30,7 +32,8 @@ export function ticketDetail(ticket: {
 
 export interface CheckInAction {
   clientId: string;
-  kind: "TICKET" | "LIST";
+  /** "PRODUCT": entrega de produto; `targetId` é o item do pedido. */
+  kind: "TICKET" | "LIST" | "PRODUCT";
   targetId?: string;
   qr?: string;
   scannedAt: string;
@@ -45,6 +48,24 @@ export interface CheckInOutcome {
   message: string;
   name?: string;
   detail?: string;
+  /** Na leitura de um ingresso: os produtos que essa pessoa tem a retirar ou já retirou. */
+  products?: DoorProduct[];
+}
+
+/** Produtos pagos deste evento, de um grupo (uma pessoa) ou de todos. */
+export async function doorProducts(client: Prisma.TransactionClient, eventId: string, group?: string): Promise<DoorProduct[]> {
+  const items = await client.orderProduct.findMany({
+    where: { order: { eventId, status: "PAID", ...(group ? { OR: [{ userId: group }, { id: group, userId: null }] } : {}) } },
+    include: { order: { select: { id: true, userId: true } } },
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+  });
+  return items.map((item) => ({
+    id: item.id,
+    group: doorGroup(item.order),
+    name: item.name,
+    quantity: item.quantity,
+    deliveredAt: item.deliveredAt?.toISOString() ?? null,
+  }));
 }
 
 export async function checkIn(
@@ -72,7 +93,7 @@ export async function checkIn(
       const code = !manual && action.qr?.startsWith(QR_PREFIX) ? action.qr.slice(QR_PREFIX.length) : undefined;
       const where = code ? { code } : targetId ? { id: targetId } : null;
       const ticket = where
-        ? await tx.ticket.findUnique({ where, include: { sector: true, order: { select: { buyerName: true } } } })
+        ? await tx.ticket.findUnique({ where, include: { sector: true, order: { select: { id: true, userId: true, buyerName: true } } } })
         : null;
       if (!ticket || ticket.eventId !== eventId) {
         outcome = { clientId, result: "INVALID", message: "Ingresso não pertence a este evento." };
@@ -82,6 +103,8 @@ export async function checkIn(
           clientId,
           name: ticket.holderName,
           detail: ticketDetail(ticket),
+          products:
+            ticket.status === "VALID" && ticket.order ? await doorProducts(tx, eventId, doorGroup(ticket.order)) : [],
         };
         if (ticket.status !== "VALID") {
           outcome = { ...info, result: "INVALID", message: "Ingresso cancelado." };
@@ -103,6 +126,25 @@ export async function checkIn(
               message: `Ingresso já usado em ${dateTime(fresh.checkedInAt ?? new Date())}${searched ? ", liberado sem QR Code" : ""}.`,
             };
           }
+        }
+      }
+    } else if (kind === "PRODUCT") {
+      const item = await tx.orderProduct.findUnique({ where: { id: targetId }, include: { order: true } });
+      if (!item || item.order.eventId !== eventId) {
+        outcome = { clientId, result: "INVALID", message: "Produto não é deste evento." };
+      } else {
+        const name = `${item.quantity}x ${item.name}`;
+        const claimed = await tx.orderProduct.updateMany({
+          where: { id: item.id, deliveredAt: null, order: { status: "PAID" } },
+          data: { deliveredAt: scannedAt },
+        });
+        if (claimed.count === 1) {
+          outcome = { clientId, result: "OK", name, message: "Produto entregue." };
+        } else {
+          const fresh = await tx.orderProduct.findUniqueOrThrow({ where: { id: item.id } });
+          outcome = fresh.deliveredAt
+            ? { clientId, result: "DUPLICATE", name, message: `Produto já entregue em ${dateTime(fresh.deliveredAt)}.` }
+            : { clientId, result: "INVALID", name, message: "Pedido cancelado: não entregar." };
         }
       }
     } else {

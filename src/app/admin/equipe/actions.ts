@@ -1,9 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { readCpf } from "@/lib/account";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { phone } from "@/lib/format";
+import { whatsappLink } from "@/lib/format";
 import { field, handle, required, type FormState } from "@/lib/forms";
 import { UserError } from "@/lib/orders";
 import { hashPassword } from "@/lib/password";
@@ -81,9 +82,27 @@ export type ResetState = {
     email: string;
     link: string;
     /** Dados da última compra, para o suporte conferir quem está pedindo. */
-    buyer: { cpf: string; phoneLabel: string; send: string } | null;
+    buyer: { cpf: string; send: string } | null;
   };
 };
+
+/** Suporte: corrige ou libera o CPF de uma conta (digitado errado, ou usado por outra pessoa). */
+export async function setCustomerCpf(_state: FormState, data: FormData): Promise<FormState> {
+  await requireRole("ADMIN");
+  return handle(async () => {
+    const email = field(data, "email", 160).toLowerCase();
+    const user = await db.user.findUnique({ where: { email } });
+    if (!user) throw new UserError("Nenhuma conta com este e-mail.");
+    const typed = field(data, "cpf", 30);
+    const cpf = typed ? readCpf(typed) : null;
+    const owner = cpf ? await db.user.findUnique({ where: { cpf } }) : null;
+    if (owner && owner.id !== user.id) {
+      throw new UserError(`Este CPF está na conta ${owner.email}. Libere lá primeiro (deixe o campo CPF vazio).`);
+    }
+    await db.user.update({ where: { id: user.id }, data: { cpf } });
+    return cpf ? `CPF de ${user.name} salvo.` : `CPF liberado. ${user.name} informa o CPF na próxima compra.`;
+  });
+}
 
 /** Suporte: gera o link de nova senha de um cliente que esqueceu a dele. */
 export async function createCustomerReset(_state: ResetState, data: FormData): Promise<ResetState> {
@@ -108,9 +127,7 @@ export async function createCustomerReset(_state: ResetState, data: FormData): P
       buyer: order
         ? {
             cpf: maskCpf(order.buyerCpf),
-            phoneLabel: phone(order.buyerPhone),
-            // O telefone pode ter sido digitado já com o 55 do Brasil.
-            send: `https://wa.me/${order.buyerPhone.length > 11 ? "" : "55"}${order.buyerPhone}?text=${encodeURIComponent(message)}`,
+            send: whatsappLink(order.buyerPhone, message),
           }
         : null,
     },

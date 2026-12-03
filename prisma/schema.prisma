@@ -78,6 +78,7 @@ enum CashSource {
 enum CheckInKind {
   TICKET
   LIST
+  PRODUCT // retirada de produto comprado
 }
 
 enum CheckInResult {
@@ -95,6 +96,9 @@ model User {
   active       Boolean   @default(true)
   createdAt    DateTime  @default(now())
   termsAcceptedAt DateTime? // quando aceitou os termos no cadastro
+  cpf          String?   @unique // uma conta por CPF; contas antigas preenchem na próxima compra
+  phone        String? // WhatsApp e nascimento da última compra, para preencher a próxima
+  birthDate    DateTime? @db.Date
   promoter     Promoter?
   sessions     Session[]
   resets       PasswordReset[]
@@ -158,7 +162,7 @@ model Event {
   listDiscountType  DiscountType @default(FIXED)
   listDiscountValue Int          @default(0)
 
-  images      EventImage[]
+  products    Product[]
   sectors     Sector[]
   coupons     Coupon[]
   orders      Order[]
@@ -168,13 +172,22 @@ model Event {
   checkIns    CheckInLog[]
 }
 
-model EventImage {
-  id       String @id @default(cuid())
-  eventId  String
-  event    Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  imageId  String
-  caption  String @default("")
-  position Int    @default(0)
+// Produto do evento (copo, abadá, pulseira), vendido à parte do ingresso e retirado na portaria.
+model Product {
+  id         String         @id @default(cuid())
+  eventId    String
+  event      Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  imageId    String?
+  name       String         @default("")
+  position   Int            @default(0)
+  priceCents Int            @default(0) // 0 = só aparece na página, sem venda
+  quantity   Int            @default(0)
+  sold       Int            @default(0)
+  reserved   Int            @default(0) // presos em pedidos aguardando pagamento
+  active     Boolean        @default(true)
+  items      OrderProduct[]
+
+  @@index([eventId])
 }
 
 model Sector {
@@ -264,6 +277,7 @@ model Order {
   reservedUntil DateTime? // preenchido enquanto o pedido segura estoque e cupom
   createdAt     DateTime    @default(now())
   items         OrderItem[]
+  products      OrderProduct[]
   tickets       Ticket[]
   payments      Payment[]
 
@@ -326,6 +340,21 @@ model OrderItem {
   unitPriceCents Int
   // Um item por ingresso: { name, birthDate, cpf? }. O cpf só vai no ingresso de quem compra.
   holders        Json           @default("[]")
+}
+
+model OrderProduct {
+  id             String    @id @default(cuid())
+  orderId        String
+  order          Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product   @relation(fields: [productId], references: [id])
+  name           String // cópia do que foi comprado
+  quantity       Int
+  unitPriceCents Int
+  deliveredAt    DateTime? // retirado na portaria
+
+  @@index([orderId])
+  @@index([productId])
 }
 
 model Ticket {

@@ -29,8 +29,8 @@ export function CustomerReset({ minutes }: { minutes: number }) {
           {result.buyer ? (
             <>
               <p className="alert warn">
-                Confirme a identidade antes de enviar. Última compra: CPF {result.buyer.cpf}, WhatsApp {result.buyer.phoneLabel}.
-                Envie o link para esse número, não para outro.
+                Confirme a identidade antes de enviar. Última compra: CPF {result.buyer.cpf}. Envie o link só pelo botão
+                abaixo, que abre o WhatsApp usado na compra.
               </p>
               <a className="btn block" href={result.buyer.send} target="_blank" rel="noreferrer">
                 Enviar para o WhatsApp da compra

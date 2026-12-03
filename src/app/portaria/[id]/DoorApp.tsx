@@ -2,14 +2,26 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CheckInAction, CheckInOutcome } from "@/lib/checkin";
-import type { DoorManifest, DoorTicket } from "@/lib/door";
+import type { DoorManifest, DoorProduct, DoorTicket } from "@/lib/door";
+import { doorKeys, forgetEvent } from "@/lib/door-storage";
 import { dateTime, money } from "@/lib/format";
 import { listAmountDue, searchableName } from "@/lib/rules";
+import { Products } from "./Products";
 import { Scanner } from "./Scanner";
 import { sha256 } from "./sha256";
 import { TicketSearch } from "./TicketSearch";
 
 type Result = Omit<CheckInOutcome, "clientId"> & { offline?: boolean };
+
+/** Onde cada tipo de leitura é marcado nos dados baixados. */
+function markManifest(manifest: DoorManifest, kind: CheckInAction["kind"], id: string | undefined, at: string): DoorManifest {
+  if (kind === "PRODUCT") {
+    return { ...manifest, products: manifest.products?.map((p) => (p.id === id ? { ...p, deliveredAt: p.deliveredAt ?? at } : p)) };
+  }
+  const mark = <T extends { id: string; checkedInAt: string | null }>(items: T[]) =>
+    items.map((item) => (item.id === id ? { ...item, checkedInAt: item.checkedInAt ?? at } : item));
+  return kind === "TICKET" ? { ...manifest, tickets: mark(manifest.tickets) } : { ...manifest, guests: mark(manifest.guests) };
+}
 type Problem = { at: string; name: string; message: string };
 
 const read = <T,>(key: string, fallback: T): T => {
@@ -44,11 +56,7 @@ function signal(ok: boolean) {
 }
 
 export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; title: string; isAdmin?: boolean }) {
-  const keys = useRef({
-    manifest: `la_door_manifest_${eventId}`,
-    queue: `la_door_queue_${eventId}`,
-    problems: `la_door_problems_${eventId}`,
-  }).current;
+  const keys = useRef(doorKeys(eventId)).current;
   const [manifest, setManifest] = useState<DoorManifest | null>(null);
   const [pending, setPending] = useState(0);
   const [problems, setProblems] = useState<Problem[]>([]);
@@ -57,6 +65,7 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
   const [tab, setTab] = useState<"qr" | "busca" | "lista">("qr");
   const [camera, setCamera] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
+  const [notes, setNotes] = useState<Record<string, string>>({}); // aviso por produto entregue
   const [search, setSearch] = useState("");
   const [method, setMethod] = useState("Dinheiro");
   const syncing = useRef(false);
@@ -84,17 +93,18 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
   const markLocal = useCallback(
     (kind: CheckInAction["kind"], id: string, at: string) => {
       const current = read<DoorManifest | null>(keys.manifest, null);
-      if (!current) return;
-      const mark = <T extends { id: string; checkedInAt: string | null }>(items: T[]) =>
-        items.map((item) => (item.id === id ? { ...item, checkedInAt: item.checkedInAt ?? at } : item));
-      save(
-        kind === "TICKET"
-          ? { ...current, tickets: mark(current.tickets) }
-          : { ...current, guests: mark(current.guests) },
-      );
+      if (current) save(markManifest(current, kind, id, at));
     },
     [keys, save],
   );
+
+  /** O servidor não reconhece mais a conta: os dados baixados saem do aparelho; a fila de leituras fica. */
+  const lock = useCallback(() => {
+    forgetEvent(eventId);
+    setManifest(null);
+    setProblems([]);
+    setWarning("Sua sessão expirou. Entre novamente para baixar os dados. As leituras feitas continuam guardadas.");
+  }, [eventId]);
 
   const send = useCallback(
     async (actions: CheckInAction[], timeout: number): Promise<CheckInOutcome[]> => {
@@ -104,13 +114,11 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
         body: JSON.stringify({ device: deviceName(), actions }),
         signal: AbortSignal.timeout(timeout),
       });
-      if (response.status === 401) {
-        setWarning("Sua sessão expirou. Entre novamente para sincronizar. As leituras continuam guardadas.");
-      }
+      if (response.status === 401) lock();
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return (await response.json()).results;
     },
-    [eventId],
+    [eventId, lock],
   );
 
   /** Envia o que foi lido offline e baixa os dados atualizados. */
@@ -144,15 +152,13 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
         cache: "no-store",
         signal: AbortSignal.timeout(20_000),
       });
-      if (response.status === 401) setWarning("Sua sessão expirou. Entre novamente.");
+      if (response.status === 401) lock();
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const fresh = (await response.json()) as DoorManifest;
       // Leituras ainda na fila continuam valendo sobre os dados do servidor.
-      for (const action of read<CheckInAction[]>(keys.queue, [])) {
-        const items = action.kind === "TICKET" ? fresh.tickets : fresh.guests;
-        const item = items.find((i) => i.id === action.targetId);
-        if (item) item.checkedInAt ??= action.scannedAt;
-      }
+      const fresh = read<CheckInAction[]>(keys.queue, []).reduce(
+        (data, action) => markManifest(data, action.kind, action.targetId, action.scannedAt),
+        (await response.json()) as DoorManifest,
+      );
       save(fresh);
       setConnected(true);
       setWarning("");
@@ -161,7 +167,7 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
     } finally {
       syncing.current = false;
     }
-  }, [eventId, keys, save, send]);
+  }, [eventId, keys, lock, save, send]);
 
   useEffect(() => {
     setManifest(read<DoorManifest | null>(keys.manifest, null));
@@ -260,6 +266,11 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
           }
           outcome.offline = true;
         }
+        // Sem conexão, os produtos da pessoa saem dos dados baixados.
+        if (outcome.offline && ticket?.group && !ticket.cancelled) {
+          outcome.products = data?.products?.filter((p) => p.group === ticket.group);
+        }
+        setNotes({});
         setResult(outcome);
         signal(outcome.result === "OK");
       } finally {
@@ -267,6 +278,49 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
       }
     },
     [keys, markLocal, method, send],
+  );
+
+  /** Entrega de produto: como a leitura, vale offline e é enviada depois. Não troca o aviso da entrada. */
+  const deliver = useCallback(
+    async (item: DoorProduct) => {
+      if (busy.current) return;
+      busy.current = true;
+      try {
+        const scannedAt = new Date().toISOString();
+        const action: CheckInAction = { clientId: crypto.randomUUID(), kind: "PRODUCT", targetId: item.id, scannedAt };
+        let note = "Entregue agora.";
+        let done = true;
+        try {
+          if (!navigator.onLine) throw new Error("offline");
+          const [server] = await send([action], 3500);
+          setConnected(true);
+          if (server.result !== "OK") note = server.message;
+          done = server.result !== "INVALID";
+        } catch {
+          setConnected(false);
+          const local = read<DoorManifest | null>(keys.manifest, null)?.products?.find((p) => p.id === item.id);
+          if (local?.deliveredAt) note = `Já entregue em ${dateTime(local.deliveredAt)}.`;
+          else {
+            const queue = read<unknown[]>(keys.queue, []);
+            queue.push({ ...action, label: `${item.quantity}x ${item.name}` });
+            write(keys.queue, queue);
+            setPending(queue.length);
+            note = "Entregue agora (conferido offline).";
+          }
+        }
+        if (done) markLocal("PRODUCT", item.id, scannedAt);
+        setNotes((now) => ({ ...now, [item.id]: note }));
+        if (done) {
+          setResult((now) =>
+            now && { ...now, products: now.products?.map((p) => (p.id === item.id ? { ...p, deliveredAt: p.deliveredAt ?? scannedAt } : p)) },
+          );
+        }
+        signal(done && note.startsWith("Entregue agora"));
+      } finally {
+        busy.current = false;
+      }
+    },
+    [keys, markLocal, send],
   );
 
   const readQr = useCallback((content: string) => void register("TICKET", { qr: content }), [register]);
@@ -279,6 +333,8 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
   const valid = manifest?.tickets.filter((t) => !t.cancelled) ?? [];
   const term = searchableName(search);
   const guests = manifest?.guests.filter((g) => searchableName(g.name).includes(term)) ?? [];
+  const products = manifest?.products ?? [];
+  const units = (list: DoorProduct[]) => list.reduce((total, item) => total + item.quantity, 0);
 
   return (
     <div className="container medium">
@@ -293,12 +349,18 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
       </div>
       <p className="muted small-text">
         {manifest
-          ? `Ingressos: ${valid.filter((t) => t.checkedInAt).length}/${valid.length} · Lista: ${manifest.guests.filter((g) => g.checkedInAt).length}/${manifest.guests.length} · Dados de ${dateTime(manifest.generatedAt)}`
+          ? `Ingressos: ${valid.filter((t) => t.checkedInAt).length}/${valid.length} · Lista: ${manifest.guests.filter((g) => g.checkedInAt).length}/${manifest.guests.length}${
+              products.length ? ` · Produtos entregues: ${units(products.filter((p) => p.deliveredAt))}/${units(products)}` : ""
+            } · Dados de ${dateTime(manifest.generatedAt)}`
           : "Baixando dados do evento..."}
         {pending > 0 && ` · ${pending} leitura(s) aguardando envio`}
       </p>
       <button className="btn secondary small" onClick={() => void sync()}>Sincronizar agora</button>
-      {warning && <p className="alert error">{warning}</p>}
+      {warning && (
+        <p className="alert error">
+          {warning} {warning.startsWith("Sua sessão") && <a href={`/entrar?next=/portaria/${eventId}`}><u>Entrar de novo</u></a>}
+        </p>
+      )}
       {!connected && (
         <p className="alert warn">
           Sem conexão: a leitura continua. Neste modo, um aparelho não sabe o que os outros já leram.
@@ -320,6 +382,15 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
           {result.offline && <div className="small-text">(conferido offline)</div>}
           <button className="btn secondary small" style={{ marginTop: 10 }} onClick={() => setResult(null)}>OK</button>
         </div>
+      )}
+      {result?.products && result.products.length > 0 && (
+        <section className="card">
+          <h2>Produtos desta pessoa</h2>
+          {result.result === "DUPLICATE" && (
+            <p className="alert warn">Este ingresso já tinha entrado: confira o documento antes de entregar.</p>
+          )}
+          <Products items={result.products} notes={notes} onDeliver={(item) => void deliver(item)} />
+        </section>
       )}
 
       {tab === "qr" && (
@@ -344,7 +415,18 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
         </section>
       )}
 
-      {tab === "busca" && <TicketSearch eventId={eventId} tickets={manifest?.tickets ?? null} onConfirm={release} />}
+      {tab === "busca" && (
+        <TicketSearch
+          eventId={eventId}
+          tickets={manifest?.tickets ?? null}
+          products={products}
+          notes={notes}
+          onConfirm={release}
+          onDeliver={(item, person) => {
+            if (window.confirm(`Conferiu o documento com foto de ${person}? Entregar ${item.quantity}x ${item.name}?`)) void deliver(item);
+          }}
+        />
+      )}
 
       {tab === "lista" && (
         <section>

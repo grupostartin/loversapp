@@ -11,7 +11,7 @@ import { db } from "@/lib/db";
 import { dateTime, lineTitle, money, ORDER_STATUS_LABEL } from "@/lib/format";
 import { releaseExpired, testMode } from "@/lib/orders";
 import { METHOD_LABEL } from "@/lib/payments";
-import { canSeeOrder, canTestPayments, justPaid, RESERVATION_MINUTES } from "@/lib/rules";
+import { canSeeOrder, canTestPayments, eventSituation, justPaid, RESERVATION_MINUTES } from "@/lib/rules";
 import { ticketArt } from "@/lib/ticket-art";
 import { checkAction, couponAction } from "./actions";
 import { PaymentSection } from "./PaymentSection";
@@ -29,6 +29,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
       event: true,
       coupon: true,
       items: { include: { lot: { include: { sector: true } } } },
+      products: { orderBy: { name: "asc" } },
       tickets: { include: { sector: true, lot: true }, orderBy: { createdAt: "asc" } },
       payments: { orderBy: { createdAt: "desc" } },
     },
@@ -36,6 +37,12 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
   if (!order || !canSeeOrder(user, order)) notFound();
 
   const paid = order.payments.find((payment) => payment.status === "PAID");
+  const productsOnly = order.items.length === 0;
+  const moreProducts =
+    order.status === "PAID" &&
+    !productsOnly &&
+    eventSituation(order.event) === "OPEN" &&
+    (await db.product.count({ where: { eventId: order.eventId, active: true, priceCents: { gt: 0 } } })) > 0;
   const returned = order.payments.filter((payment) => payment.status === "REFUND_PENDING" || payment.status === "REFUNDED");
   const downloadable = await Promise.all(
     order.tickets
@@ -59,6 +66,17 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
               {item.quantity}x {item.lot.sector.name} - {item.lot.name} · {lineTitle(item)}
             </span>
             <span>{money(item.quantity * item.unitPriceCents)}</span>
+          </div>
+        ))}
+        {order.products.map((product) => (
+          <div className="total-line" key={product.id}>
+            <span>
+              {product.quantity}x {product.name}
+              {order.status === "PAID" && (
+                <small className="muted">{product.deliveredAt ? ` · retirado em ${dateTime(product.deliveredAt)}` : " · a retirar"}</small>
+              )}
+            </span>
+            <span>{money(product.quantity * product.unitPriceCents)}</span>
           </div>
         ))}
         {order.discountCents > 0 && (
@@ -89,13 +107,24 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
 
       <EventNotice event={order.event} />
 
+      {order.status === "PAID" && order.products.some((product) => !product.deliveredAt) && (
+        <p className="alert success">
+          {productsOnly ? "Pagamento confirmado. " : ""}Retire os produtos na portaria mostrando o QR Code de um ingresso seu
+          deste evento. {productsOnly && <Link href="/meus-ingressos"><u>Ver meus ingressos</u></Link>}
+        </p>
+      )}
+      {moreProducts && (
+        <p><Link className="btn secondary block" href={`/evento/${order.event.slug}#produtos`}>Comprar produtos deste evento</Link></p>
+      )}
+
       {order.status === "PENDING" && order.reservedUntil && order.event.status === "ACTIVE" && (
         <>
           <ReservationClock
             until={order.reservedUntil.toISOString()}
             watch={order.payments.some((payment) => payment.status === "PENDING")}
+            label={productsOnly ? "Produtos reservados para você" : "Ingressos reservados para você"}
           />
-          <section className="card">
+          {!productsOnly && <section className="card">
             <h2>Cupom de desconto</h2>
             <ActionForm action={couponAction.bind(null, order.code)}>
               {order.coupon ? (
@@ -112,12 +141,13 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
                 </div>
               )}
             </ActionForm>
-          </section>
+          </section>}
           <PaymentSection
             code={order.code}
             totalCents={order.totalCents}
             payments={order.payments}
             allowed={!testMode() || canTestPayments(user.role, process.env.APP_URL)}
+            held={productsOnly ? "os produtos" : "os ingressos"}
           />
         </>
       )}
@@ -125,12 +155,15 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
       {order.status === "EXPIRED" && (
         <section className="card">
           <h2>A reserva acabou</h2>
-          <p>Os {RESERVATION_MINUTES} minutos passaram e os ingressos voltaram para a venda.</p>
-          <Link className="btn block" href={`/evento/${order.event.slug}`}>Escolher ingressos de novo</Link>
+          <p>
+            Os {RESERVATION_MINUTES} minutos passaram: o código Pix deixou de valer e {productsOnly ? "os produtos" : "os ingressos"}{" "}
+            voltaram para a venda.
+          </p>
+          <Link className="btn block" href={`/evento/${order.event.slug}${productsOnly ? "#produtos" : ""}`}>Escolher de novo</Link>
           {order.payments.some((payment) => payment.status === "EXPIRED") && (
             <ActionForm action={checkAction.bind(null, order.code)}>
               <p className="muted small-text" style={{ marginTop: 14 }}>
-                Já pagou? Se ainda houver lugar, o ingresso é liberado. Se não houver, o valor é devolvido.
+                Já pagou? Se o que você escolheu ainda estiver disponível, a compra é liberada. Se não, o valor é devolvido.
               </p>
               <button className="btn secondary block">Conferir meu pagamento</button>
             </ActionForm>

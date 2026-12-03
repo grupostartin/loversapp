@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
+import { MaskedInput } from "@/components/MaskedInput";
 import { safeNext } from "@/lib/rules";
 import { register } from "../entrar/actions";
 
@@ -15,6 +16,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
         <div className="stack">
           {next && <input type="hidden" name="next" value={next} />}
           <label>Nome completo<input name="name" required autoComplete="name" /></label>
+          <label>CPF<MaskedInput mask="cpf" name="cpf" required autoComplete="off" /><span className="field-hint">Cada CPF pode ter uma conta só.</span></label>
           <label>E-mail<input name="email" type="email" required autoComplete="email" /></label>
           <label>Senha<input name="password" type="password" required minLength={8} autoComplete="new-password" placeholder="mínimo 8 caracteres" /></label>
           <label className="check terms">

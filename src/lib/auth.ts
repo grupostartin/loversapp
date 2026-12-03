@@ -31,6 +31,12 @@ export async function destroySession() {
   store.delete(COOKIE);
 }
 
+/** Encerra as sessões da conta nos outros aparelhos, mantendo a que está em uso. */
+export async function endOtherSessions(userId: string) {
+  const token = (await cookies()).get(COOKIE)?.value;
+  await db.session.deleteMany({ where: { userId, ...(token ? { tokenHash: { not: hashToken(token) } } : {}) } });
+}
+
 export const currentUser = cache(async () => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;

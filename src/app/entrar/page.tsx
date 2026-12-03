@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
-import { phone } from "@/lib/format";
 import { safeNext } from "@/lib/rules";
-import { SUPPORT_PHONE, supportLink } from "@/lib/support";
+import { supportLink } from "@/lib/support";
 import { login } from "./actions";
 
 export const metadata = { title: "Entrar" };
@@ -23,7 +22,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       </ActionForm>
       <p className="small-text" style={{ marginTop: 16 }}>
         Esqueceu a senha?{" "}
-        <a href={supportLink} target="_blank" rel="noreferrer"><u>Fale com o suporte no WhatsApp {phone(SUPPORT_PHONE)}</u></a>
+        <a href={supportLink} target="_blank" rel="noreferrer"><u>Fale com o suporte no WhatsApp</u></a>
       </p>
       <p className="small-text" style={{ marginTop: 8 }}>
         Ainda não tem conta?{" "}

@@ -2,7 +2,7 @@ import QRCode from "qrcode";
 import { ActionForm } from "@/components/ActionForm";
 import { CopyLink } from "@/components/CopyButton";
 import type { Payment } from "@/generated/prisma/client";
-import { money } from "@/lib/format";
+import { clock, money } from "@/lib/format";
 import { providerNamed } from "@/lib/payment-providers";
 import { paymentOptions } from "@/lib/payments";
 import { checkAction, payAction, simulateAction } from "./actions";
@@ -13,11 +13,13 @@ export async function PaymentSection({
   totalCents,
   payments,
   allowed,
+  held,
 }: {
   code: string;
   totalCents: number;
   payments: Payment[];
   allowed: boolean;
+  held: string; // o que volta para a venda se não houver pagamento
 }) {
   if (totalCents === 0) {
     return (
@@ -62,12 +64,12 @@ export async function PaymentSection({
           </div>
         </ActionForm>
       )}
-      {current && <OpenCharge code={code} payment={current} />}
+      {current && <OpenCharge code={code} payment={current} held={held} />}
     </section>
   );
 }
 
-async function OpenCharge({ code, payment }: { code: string; payment: Payment }) {
+async function OpenCharge({ code, payment, held }: { code: string; payment: Payment; held: string }) {
   const amount = payment.baseCents + payment.feeCents;
   const qr = payment.pixPayload ? await QRCode.toDataURL(payment.pixPayload, { width: 520, margin: 1 }) : null;
   return (
@@ -77,12 +79,16 @@ async function OpenCharge({ code, payment }: { code: string; payment: Payment })
           <p>Abra o app do seu banco e pague {money(amount)} com o QR Code ou o código abaixo.</p>
           <img src={qr} alt="QR Code do Pix" />
           <CopyLink url={payment.pixPayload} label="Pix copia e cola" />
+          <p className="alert warn">
+            Este Pix vale só até as {clock(payment.expiresAt)}. Sem pagamento até lá, o código fica inválido e {held}{" "}
+            voltam para a venda.
+          </p>
         </>
       )}
       {payment.method === "CARD" && payment.checkoutUrl && (
         <a className="btn block" href={payment.checkoutUrl} rel="noreferrer">Abrir a página do cartão</a>
       )}
-      <p className="muted small-text">Depois de pagar, os ingressos aparecem aqui.</p>
+      <p className="muted small-text">Depois de pagar, a confirmação aparece aqui.</p>
       <ActionForm action={checkAction.bind(null, code)}>
         <button className="btn secondary block">Já paguei, conferir agora</button>
       </ActionForm>

@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
 import { Segmented } from "@/components/Fields";
+import { MaskedInput } from "@/components/MaskedInput";
 import { CopyLink } from "@/components/CopyButton";
 import { Modal } from "@/components/Modal";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { RESET_MINUTES } from "@/lib/password-reset";
 import { appUrl } from "@/lib/url";
-import { createMember, memberCommand } from "./actions";
+import { createMember, memberCommand, setCustomerCpf } from "./actions";
 import { CustomerReset } from "./CustomerReset";
 
 const ROLE_LABEL = { ADMIN: "Administrador", PROMOTER: "Promotor", DOOR: "Portaria", CUSTOMER: "Cliente" };
@@ -27,6 +28,16 @@ export default async function Team() {
         <Link className="btn secondary" href="/admin/equipe/vendas">Vendas por promotor</Link>
         <Modal label="Senha de cliente" title="Link de nova senha" className="btn secondary">
           <CustomerReset minutes={RESET_MINUTES} />
+        </Modal>
+        <Modal label="CPF de cliente" title="CPF de cliente" className="btn secondary">
+          <ActionForm action={setCustomerCpf} keepOpen resetOnSuccess>
+            <div className="form-stack">
+              <p className="muted small-text">Use quando o CPF foi digitado errado ou outra pessoa o cadastrou. Confira o documento antes.</p>
+              <label>E-mail da conta<input name="email" type="email" required autoComplete="off" /></label>
+              <label>CPF correto<MaskedInput mask="cpf" name="cpf" autoComplete="off" /><span className="field-hint">Vazio: libera o CPF desta conta.</span></label>
+            </div>
+            <div className="form-actions"><button className="btn">Salvar CPF</button></div>
+          </ActionForm>
         </Modal>
         <Modal label="+ Cadastrar pessoa" title="Cadastrar pessoa">
           <ActionForm action={createMember} resetOnSuccess>

@@ -4,7 +4,7 @@ import { Affix } from "@/components/Fields";
 import { Modal } from "@/components/Modal";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { centsToInput, dateTime, money, phone } from "@/lib/format";
+import { centsToInput, dateTime, money, whatsappLink } from "@/lib/format";
 import { providerFor, providerNamed } from "@/lib/payment-providers";
 import { feeSettings, METHOD_LABEL } from "@/lib/payments";
 import { withFee } from "@/lib/rules";
@@ -84,8 +84,8 @@ export default async function Payments() {
                 <dl className="buyer-contact">
                   <div><dt>E-mail</dt><dd><a href={`mailto:${payment.order.buyerEmail}`}>{payment.order.buyerEmail}</a></dd></div>
                   <div>
-                    <dt>Telefone</dt>
-                    <dd><a href={`https://wa.me/55${payment.order.buyerPhone}`} target="_blank" rel="noreferrer">{phone(payment.order.buyerPhone)}</a></dd>
+                    <dt>WhatsApp</dt>
+                    <dd><a className="btn secondary small" href={whatsappLink(payment.order.buyerPhone)} target="_blank" rel="noreferrer">Abrir conversa</a></dd>
                   </div>
                 </dl>
                 <p className="buyer-items">{payment.order.event.title} · {payment.refundReason}</p>

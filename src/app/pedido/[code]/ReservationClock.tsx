@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
  * Contagem da reserva. Com `watch`, a tela se atualiza sozinha para mostrar o ingresso assim que o
  * pagamento for confirmado; quando o prazo acaba, atualiza para mostrar a situação nova.
  */
-export function ReservationClock({ until, watch }: { until: string; watch: boolean }) {
+export function ReservationClock({ until, watch, label }: { until: string; watch: boolean; label: string }) {
   const router = useRouter();
   const [seconds, setSeconds] = useState<number | null>(null);
 
@@ -34,7 +34,7 @@ export function ReservationClock({ until, watch }: { until: string; watch: boole
   const text = seconds === null ? "--:--" : `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
   return (
     <p className="reserve-clock" role="timer">
-      <span>Ingressos reservados para você</span>
+      <span>{label}</span>
       <strong>{text}</strong>
     </p>
   );
