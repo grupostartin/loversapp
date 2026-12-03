@@ -103,9 +103,8 @@ export function mountHeroScene(container: HTMLElement): () => void {
   const draw = (milliseconds: number) => {
     // Depois que a página cobre a hero, não há o que desenhar.
     if (window.scrollY > container.clientHeight * 1.15) return;
-    // Enquanto a abertura cobre a tela, não gasta processamento com o que não aparece.
-    const splash = document.querySelector<HTMLElement>(".splash");
-    if (splash && !splash.dataset.open && !stale) return;
+    // Enquanto a abertura existe, o fundo fica numa imagem só: o aparelho é todo dela.
+    if (!stale && document.querySelector(".splash")) return;
     const time = milliseconds / 1000;
     eased.x += (pointer.x - eased.x) * 0.05;
 

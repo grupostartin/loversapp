@@ -169,14 +169,14 @@ async function Courtesies({ eventId }: { eventId: string }) {
       <section className="card">
         <ActionForm action={cancelCourtesy.bind(null, eventId)} confirm="Cancelar esta cortesia?">
           <div className="table-wrap">
-            <table>
+            <table className="stack-table">
               <thead><tr><th>Convidado</th><th>Setor</th><th>Situação</th><th /></tr></thead>
               <tbody>
                 {tickets.map((ticket) => (
                   <tr key={ticket.id}>
-                    <td>{ticket.holderName}</td>
-                    <td>{ticket.sector.name}</td>
-                    <td>{ticket.status === "CANCELLED" ? "Cancelada" : ticket.checkedInAt ? "Já entrou" : "Válida"}</td>
+                    <td data-label="Convidado"><strong>{ticket.holderName}</strong></td>
+                    <td data-label="Setor">{ticket.sector.name}</td>
+                    <td data-label="Situação">{ticket.status === "CANCELLED" ? "Cancelada" : ticket.checkedInAt ? "Já entrou" : "Válida"}</td>
                     <td className="num">
                       {ticket.status === "VALID" && (
                         <span className="row" style={{ justifyContent: "flex-end" }}>

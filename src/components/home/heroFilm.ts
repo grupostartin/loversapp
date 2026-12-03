@@ -1,5 +1,7 @@
 // Vídeo do cupido atirando (gerado no Google Flow), recortado em quadros com
 // fundo transparente. A rolagem escolhe o quadro: rolar para cima volta a cena.
+// Até a pessoa acionar (rolar ou tocar no botão), o cupido é uma imagem parada e
+// nenhum quadro é baixado.
 
 /** Dados medidos nos quadros exportados (public/hero/film). */
 export const FILM = {
@@ -8,8 +10,6 @@ export const FILM = {
   launch: 83,
   /** A partir daqui ele já recolhe o arco (o vídeo pula 26 quadros em que a flecha ainda aparece). */
   jump: 89,
-  /** Quadros que o cupido percorre parado no topo, batendo as asas. */
-  idle: 14,
   /** Ponta do coração e encaixe na corda no quadro 0 (fração do quadro). */
   tip: { x: 0.8115, y: 0.7556 },
   nock: { x: 0.445, y: 0.5 },
@@ -32,11 +32,11 @@ const frameUrl = (set: string, index: number, format: string) =>
   `/hero/film/${set}/f${String(index).padStart(3, "0")}.${format}`;
 
 /** Primeiro os quadros-chave, depois do grosso ao fino: quem rola rápido sempre tem um vizinho. */
-function loadOrder() {
+function loadOrder(step: number) {
   const seen = new Set<number>();
   const order: number[] = [];
   const push = (i: number) => {
-    if (i >= 0 && i < FILM.count && !seen.has(i)) {
+    if (i >= 0 && i < FILM.count && (i % step === 0 || i === FILM.count - 1) && !seen.has(i)) {
       seen.add(i);
       order.push(i);
     }
@@ -47,7 +47,13 @@ function loadOrder() {
 }
 
 export function createFilm(canvas: HTMLCanvasElement) {
-  const set = window.matchMedia("(max-width: 860px)").matches ? "m" : "d";
+  const phone = window.matchMedia("(max-width: 860px)").matches;
+  const set = phone ? "m" : "d";
+  // No celular, um quadro sim, um não, e sem misturar: metade do download e da memória.
+  const step = phone ? 2 : 1;
+  const frameAt = (value: number) => Math.min(FILM.count - 1, Math.round(value / step) * step);
+  /** Ligado quando a pessoa aciona a cena; antes disso vale a imagem parada. */
+  let started = false;
   const frames: (HTMLImageElement | undefined)[] = new Array(FILM.count);
   const context = canvas.getContext("2d")!;
   context.imageSmoothingEnabled = true;
@@ -69,12 +75,13 @@ export function createFilm(canvas: HTMLCanvasElement) {
   };
 
   /**
-   * Mistura o quadro atual com o seguinte conforme a fração da posição: a imagem
-   * muda a cada atualização da tela (60 Hz ou mais), não só a cada quadro do vídeo.
+   * No computador, mistura o quadro atual com o seguinte conforme a fração da posição:
+   * a imagem muda a cada atualização da tela, não só a cada quadro do vídeo.
    */
   function paint() {
-    const base = Math.floor(position);
-    const mix = position - base;
+    const at = step === 1 ? position : frameAt(position);
+    const base = Math.floor(at);
+    const mix = at - base;
     const { width, height } = canvas;
     const from = nearest(base);
     if (!from) return;
@@ -108,15 +115,9 @@ export function createFilm(canvas: HTMLCanvasElement) {
     return image;
   };
 
-  // Primeiro só o necessário: o cupido parado (quadros iniciais) e um quadro a cada 8.
-  // Os demais vêm depois, ou na hora em que a pessoa começa a rolar.
-  const essential = (i: number) =>
-    i <= FILM.idle + 1 || i % 8 === 0 || i === FILM.launch || i === FILM.jump || i === FILM.count - 1;
-  const order = loadOrder();
-  const queue = order.filter(essential);
-  let later = order.filter((i) => !essential(i));
-  // O primeiro quadro decide o formato: se o AVIF não abrir, usa WebP.
-  const firstFrame = (async () => {
+  const queue = loadOrder(step);
+  /** O primeiro quadro decide o formato: se o AVIF não abrir, usa WebP. */
+  const first = async () => {
     const index = queue.shift()!;
     try {
       frames[index] = await load(index);
@@ -125,10 +126,9 @@ export function createFilm(canvas: HTMLCanvasElement) {
       frames[index] = await load(index).catch(() => undefined);
     }
     if (!cancelled) paint();
-  })();
+  };
 
   const worker = async () => {
-    await firstFrame;
     while (!cancelled && queue.length) {
       const index = queue.shift()!;
       let image: HTMLImageElement;
@@ -146,53 +146,28 @@ export function createFilm(canvas: HTMLCanvasElement) {
       }
     }
   };
-  let started = false;
-  let wantsAll = false;
-  let running = 0;
-  const run = () => {
-    while (running < 4 && queue.length) {
-      running++;
-      void worker().finally(() => running--);
-    }
-  };
-  /** Coloca o restante dos quadros na fila. */
-  const complete = () => {
-    wantsAll = true;
-    if (!started || !later.length) return;
-    queue.push(...later);
-    later = [];
-    run();
-  };
 
   return {
     resize,
-    /** Começa a baixar os quadros. Chamado depois da abertura, para não disputar com ela. */
+    /** Aciona a cena: baixa os quadros (uma vez só). */
     start() {
       if (started) return;
       started = true;
-      run();
-      if (wantsAll) complete();
+      void first().then(() => {
+        for (let i = 0; i < 4; i++) void worker();
+      });
     },
-    complete,
     /** Posição em quadros (pode ser fracionária). */
     render(next: number) {
-      if (Math.abs(next - position) < 0.005 && shown >= 0) return;
-      position = Math.min(FILM.count - 1, Math.max(0, next));
-      paint();
+      const value = Math.min(FILM.count - 1, Math.max(0, next));
+      const moved = step === 1 ? Math.abs(value - position) >= 0.005 : frameAt(value) !== frameAt(position);
+      position = value;
+      if (started && (moved || shown < 0)) paint();
     },
     destroy() {
       cancelled = true;
     },
   };
-}
-
-/**
- * Parado no topo, o cupido não congela: vai e volta devagar pelos primeiros
- * quadros (asas batendo). O efeito some assim que a pessoa começa a rolar.
- */
-export function idleOffset(screens: number, seconds: number) {
-  const strength = 1 - Math.min(1, Math.max(0, screens) / 0.12);
-  return strength * FILM.idle * (1 - Math.cos(seconds * 1.6)) * 0.5;
 }
 
 /** Quadro do vídeo para uma rolagem (em alturas de tela). */

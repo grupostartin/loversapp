@@ -38,16 +38,16 @@ export function GuestListSection({
         </h2>
         <ActionForm action={removeAction} confirm="Remover este nome da lista?">
           <div className="table-wrap">
-            <table>
+            <table className="stack-table">
               <thead>
                 <tr><th>Nome</th><th>Adicionado por</th><th>Entrada</th><th /></tr>
               </thead>
               <tbody>
                 {entries.map((entry) => (
                   <tr key={entry.id}>
-                    <td>{entry.name}</td>
-                    <td className="muted">{entry.promoter?.user.name ?? "Administração"}</td>
-                    <td>
+                    <td data-label="Nome"><strong>{entry.name}</strong></td>
+                    <td data-label="Adicionado por" className="muted">{entry.promoter?.user.name ?? "Administração"}</td>
+                    <td data-label="Entrada">
                       {entry.checkedInAt
                         ? `${dateTime(entry.checkedInAt)}${entry.paidCents ? ` · ${money(entry.paidCents)}` : ""}`
                         : "-"}

@@ -2,7 +2,7 @@
 // página até acertar o botão de compra. A posição é calculada direto da rolagem,
 // sem atraso: no fim da página a flecha já chegou.
 import { FILM, SCROLL } from "./heroFilm";
-import { SPRITE_TIP } from "./arrowShape";
+import { SPRITE_TIP, SPRITE_URL } from "./arrowShape";
 
 const SAMPLES = 500;
 
@@ -34,18 +34,11 @@ export function createFlight(root: HTMLElement) {
   const runway = find<HTMLElement>(".hero-runway");
   if (!hero || !after || !film || !svg || !ghost || !drawn || !arrow || !target) return null;
 
-  /** Fotografa a flecha 3D. Fica para depois da abertura, porque cria uma segunda cena 3D. */
-  let preparing: Promise<void> | null = null;
+  /** A flecha da rolagem é uma imagem pronta: nenhuma cena 3D é montada para ela. */
   function prepare() {
-    preparing ??= import("./flightSprite")
-      .then(({ renderArrowSprite }) => {
-        const sprite = renderArrowSprite();
-        if (sprite) arrow!.src = sprite;
-      })
-      .catch(() => {
-        preparing = null; // rede falhou: tenta de novo na próxima chamada
-      });
-    return preparing;
+    if (!arrow!.getAttribute("src")) arrow!.src = SPRITE_URL;
+    // Rede falhou: sem a imagem, e tenta de novo na próxima chamada.
+    return arrow!.decode().catch(() => arrow!.removeAttribute("src"));
   }
 
   let total = 0;
@@ -126,8 +119,6 @@ export function createFlight(root: HTMLElement) {
   /** scroll em pixels. Antes do disparo a flecha está no arco do cupido. */
   function update(scroll: number) {
     if (!total) return;
-    // Se a pessoa rolar antes da preparação agendada, a flecha é criada na hora.
-    if (scroll >= launchAt * 0.6) void prepare();
     const { tip, angle, length, progress, flying } = locate(scroll);
     drawn!.style.strokeDashoffset = String(total - length);
     const w = arrow!.offsetWidth;

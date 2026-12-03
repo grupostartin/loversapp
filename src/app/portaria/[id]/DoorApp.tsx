@@ -305,7 +305,7 @@ export function DoorApp({ eventId, title, isAdmin = false }: { eventId: string; 
         </p>
       )}
 
-      <nav className="tabs" style={{ marginTop: 14 }}>
+      <nav className="tabs even" style={{ marginTop: 14 }}>
         <a href="#qr" className={tab === "qr" ? "active" : ""} onClick={(e) => { e.preventDefault(); setTab("qr"); }}>QR Code</a>
         <a href="#busca" className={tab === "busca" ? "active" : ""} onClick={(e) => { e.preventDefault(); setTab("busca"); setCamera(false); }}>Sem QR Code</a>
         <a href="#lista" className={tab === "lista" ? "active" : ""} onClick={(e) => { e.preventDefault(); setTab("lista"); setCamera(false); }}>Lista</a>

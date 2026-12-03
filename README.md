@@ -137,6 +137,8 @@ Na portaria, aba **Sem QR Code**: busque pelo nome ou pelo CPF completo. O CPF �
 - Padrão: o essencial à vista, o resto recolhido; formulário abre em popup (no celular, folha que sobe) com o botão principal sempre visível (`.form-actions`).
 - Criar evento é em três passos (Evento, Ingressos, Publicar): `src/app/admin/eventos/Steps.tsx`.
 - Lote e promoções: `LotEditor.tsx` (tela) e `lot-form.ts` (leitura e conferência no servidor).
+- No celular nada anda para o lado: campo nunca é mais largo que o espaço, popup não rola na horizontal e tabela com botão vira cartões (`stack-table`, com `data-label` em cada célula).
+- Campos com letra de pelo menos 16 px (abaixo disso o iPhone dá zoom ao tocar). Data e hora no iPhone usam a regra `@supports (-webkit-touch-callout: none)` de `forms.css`.
 
 ## Ingresso em PDF e comemoração
 
@@ -161,12 +163,14 @@ As cores e fontes estão no bloco `:root` de `src/app/globals.css`.
 | Cupido (imagem no Nano Banana Pro e vídeo no Veo 3.1 Fast, ambos no Google Flow) | quadros (AVIF + WebP de reserva) em `public/hero/film/d` (1600 px) e `m` (960 px); quadro 0 em `public/hero/cupido*` |
 | Quadros do vídeo, medidas e linha do tempo da rolagem | `src/components/home/heroFilm.ts` |
 | Nuvens e nome ao fundo da hero | `src/components/home/HeroScene.tsx` e `clouds.ts` |
-| Caminho da flecha até o botão de compra | `src/components/home/flight.ts` |
+| Caminho da flecha até o botão de compra | `src/components/home/flight.ts`; a flecha desse caminho é a foto `public/hero/flecha.webp` (680 x 200, a flecha 3D de lado). Se a flecha mudar, gere a foto de novo com outro nome |
 | Rolagem, zoom na saída da hero e entradas | `src/components/home/HomeMotion.tsx` |
 | Botão "Garantir ingresso" virando flecha | `src/components/home/arrowLaunch.ts` |
 | Menu de navegação | `src/components/SiteHeader.tsx` e `src/app/header.css` |
 
-Na abertura, a flecha atravessa a tela, rasga o fundo e pousa no arco do cupido. Ao rolar, ele mira e atira; no clarão, a flecha 3D assume e desenha o caminho até o botão de compra.
+Na abertura, a flecha atravessa a tela, rasga o fundo e pousa no arco do cupido. No topo, o cupido é uma imagem parada. Quando a pessoa rola ou toca em "Garantir ingresso", ele mira e atira; no clarão, a flecha assume e desenha o caminho até o botão de compra.
+
+Os quadros do cupido só são baixados nesse momento: todos os 110 no computador e um a cada dois no celular (até 860 px). Quem não rola não baixa nenhum. Durante a abertura as nuvens ficam paradas.
 
 A abertura aparece a cada carregamento para quem entra pela página inicial ou por um evento. Ela não aparece nos painéis, na portaria nem na tela do ingresso.
 

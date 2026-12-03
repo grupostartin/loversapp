@@ -77,7 +77,7 @@ export function SiteFooter() {
         </nav>
       </div>
       <p className="container footer-legal">
-        {COMPANY.legalName} · CNPJ {COMPANY.cnpj} · {COMPANY.address} · <a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a>
+        CNPJ {COMPANY.cnpj} · <a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a>
       </p>
 
       {/* "A Criação de Adão", de Michelangelo (domínio público), com o nome gigante ao fundo. */}

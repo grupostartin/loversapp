@@ -309,7 +309,7 @@
   .ranking li { margin-bottom: 8px; padding: 12px; border-radius: 18px; background: var(--card); border: 1px solid var(--card-line); }
 
   /* Outras telas do painel: campos e botões confortáveis para o toque. */
-  .admin-content input:not([type="checkbox"]), .admin-content select, .admin-content textarea { font-size: 16px; min-height: 44px; }
+  .admin-content input:not([type="checkbox"]):not([type="file"]), .admin-content select, .admin-content textarea { font-size: 16px; min-height: 44px; }
   .admin-content .btn { min-height: 42px; }
 }
 @media (max-width: 360px) {
@@ -491,11 +491,6 @@
   .sold-stats { gap: 6px; }
   .sold-stats div { padding: 10px 8px; }
   .sold-stats strong { font-size: clamp(.86rem, 3.9vw, 1.2rem); }
-  /* Tabela de cupons vira cartões. */
-  .stack-table thead { display: none; }
-  .stack-table tr { display: block; margin-bottom: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 16px; }
-  .stack-table td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 5px 0; border: 0; text-align: right; }
-  .stack-table td[data-label]::before { content: attr(data-label); font-size: .74rem; color: var(--muted); }
 }
 @media (max-width: 560px) {
   .line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; }

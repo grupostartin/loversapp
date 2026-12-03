@@ -55,16 +55,16 @@ export default async function PromoterHome() {
         {orders.length === 0 ? (
           <p className="muted">Nenhuma venda ainda. Compartilhe seu link.</p>
         ) : (
-          <table>
+          <table className="stack-table">
             <thead><tr><th>Data</th><th>Comprador</th><th>Evento</th><th className="num">Qtd</th><th className="num">Total</th></tr></thead>
             <tbody>
               {orders.map((order) => (
                 <tr key={order.id}>
-                  <td>{dateTime(order.paidAt!)}</td>
-                  <td>{order.buyerName} {order.isTest && <span className="badge warn">teste</span>}</td>
-                  <td>{order.event.title}</td>
-                  <td className="num">{count([order])}</td>
-                  <td className="num">{money(order.totalCents)}</td>
+                  <td data-label="Data">{dateTime(order.paidAt!)}</td>
+                  <td data-label="Comprador">{order.buyerName} {order.isTest && <span className="badge warn">teste</span>}</td>
+                  <td data-label="Evento">{order.event.title}</td>
+                  <td data-label="Qtd" className="num">{count([order])}</td>
+                  <td data-label="Total" className="num">{money(order.totalCents)}</td>
                 </tr>
               ))}
             </tbody>

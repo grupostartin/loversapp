@@ -211,6 +211,7 @@ export function Splash() {
     let fadeTimer = 0;
     let torn = false;
     let separatedAt = 0;
+    let drawnTip = from;
     // "Pular" usa a mesma saída suave, a partir de agora.
     let skipped = false;
     skip.current = () => {
@@ -225,8 +226,11 @@ export function Splash() {
       const eased = u + 0.12 * Math.sin(2 * Math.PI * u);
       const tipX = from + (to - from) * eased;
       const opening = clamp((time - OPEN_START) / OPEN_TIME);
-      if (opening === 0) tear(tipX);
-      else if (!torn) {
+      // Antes do voo a flecha está fora da tela: não há o que redesenhar.
+      const waitingFlight = u === 0 && opening === 0;
+      if (opening === 0) {
+        if (tipX !== drawnTip) tear((drawnTip = tipX));
+      } else if (!torn) {
         torn = true;
         tear(tipX, true);
         // O ponto do arco é medido de novo ao abrir (as fontes já carregaram).
@@ -237,7 +241,7 @@ export function Splash() {
       }
       const land = landing ? clamp(opening / LAND_AT) : 0;
       // Depois do encaixe a flecha 3D já está sumindo: não precisa mais ser redesenhada.
-      if (!element.dataset.fading) {
+      if (!element.dataset.fading && !waitingFlight) {
         moveArrow(lerp(tipX, landing?.x ?? tipX, land), lerp(middle, landing?.y ?? middle, smooth(land)), time, land);
       }
       if (opening >= LAND_AT && !element.dataset.fading) {

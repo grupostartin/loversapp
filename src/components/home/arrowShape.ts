@@ -7,9 +7,12 @@ export const ARROW_TAIL = -3.35;
 /** Do encaixe na corda (-3.1 no modelo) até a ponta. */
 export const ARROW_LENGTH = ARROW_TIP + 3.1;
 
-/** Recorte da imagem da flecha usada na rolagem (flightSprite.ts). */
+/**
+ * Imagem da flecha usada na rolagem (680x200): a flecha 3D de cupidArrow.ts fotografada uma
+ * vez, de lado, com câmera reta e o recorte abaixo. Se a flecha mudar, gerar de novo.
+ */
+export const SPRITE_URL = "/hero/flecha.webp";
 export const SPRITE_LEFT = ARROW_TAIL - 0.15;
 export const SPRITE_RIGHT = ARROW_TIP + 0.15;
-export const SPRITE_RATIO = 3.4;
 /** Posição horizontal da ponta dentro da imagem (0 a 1). */
 export const SPRITE_TIP = (ARROW_TIP - SPRITE_LEFT) / (SPRITE_RIGHT - SPRITE_LEFT);

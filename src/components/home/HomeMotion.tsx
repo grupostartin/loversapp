@@ -5,7 +5,7 @@ import "lenis/dist/lenis.css";
 import { useEffect, useRef, type ReactNode } from "react";
 import { createArrowLaunch } from "./arrowLaunch";
 import { createFlight } from "./flight";
-import { createFilm, filmPosition, idleOffset, SCROLL } from "./heroFilm";
+import { createFilm, filmPosition, SCROLL } from "./heroFilm";
 import { SPLASH_LANDED_EVENT, SPLASH_OPEN_EVENT } from "./Splash";
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
@@ -32,15 +32,7 @@ export function HomeMotion({ children }: { children: ReactNode }) {
     home.classList.add("motion");
     let introFrame = 0;
     const play = () => (introFrame = requestAnimationFrame(() => home.classList.add("go")));
-    // O movimento parado começa no pouso, a partir do quadro em que a flecha encaixa.
-    let landedAt: number | null = null;
-    // O que é pesado e não aparece na abertura só começa depois dela.
-    let startHeavy = () => {};
-    const land = () => {
-      home.classList.add("landed");
-      landedAt ??= performance.now();
-      startHeavy();
-    };
+    const land = () => home.classList.add("landed");
     const splash = document.querySelector<HTMLElement>(".splash");
     if (!splash || splash.dataset.open) play();
     if (!splash || splash.dataset.landed) land();
@@ -63,19 +55,7 @@ export function HomeMotion({ children }: { children: ReactNode }) {
     const canvas = home.querySelector<HTMLCanvasElement>(".hero-film canvas");
     const film = canvas ? createFilm(canvas) : null;
     const flight = createFlight(home);
-    let filmTimer = 0;
-    let prepareTimer = 0;
-    let completeTimer = 0;
-    let heavyStarted = false;
-    startHeavy = () => {
-      if (heavyStarted) return;
-      heavyStarted = true;
-      // Espera a saída da abertura terminar: primeiro os quadros, depois a flecha da rolagem.
-      filmTimer = window.setTimeout(() => film?.start(), 500);
-      prepareTimer = window.setTimeout(() => void flight?.prepare(), 900);
-      completeTimer = window.setTimeout(() => film?.complete(), 3500);
-    };
-    if (landedAt !== null) startHeavy();
+    void flight?.prepare();
     const hero = find(".hero");
     const zoom = find(".hero-zoom");
     const art = find(".hero-art");
@@ -101,6 +81,10 @@ export function HomeMotion({ children }: { children: ReactNode }) {
             canLaunch: () => window.scrollY < SCROLL.launch * screenHeight(),
           })
         : null;
+    // O cupido fica parado até ser acionado: tocar no botão ou rolar.
+    const activate = () => film?.start();
+    button?.addEventListener("pointerdown", activate);
+    button?.addEventListener("click", activate);
 
     let dirty = true;
     let lastScroll = -1;
@@ -140,14 +124,13 @@ export function HomeMotion({ children }: { children: ReactNode }) {
     const loop = (time: number) => {
       lenis.raf(time);
       const scroll = window.scrollY;
-      // O vídeo é redesenhado a cada quadro de tela (inclui o movimento parado no topo).
       const screens = scroll / screenHeight();
-      const idle = landedAt === null ? 0 : idleOffset(screens, Math.max(0, time - landedAt) / 1000);
-      film?.render(filmPosition(screens) + idle * (launcher?.idleAmount() ?? 1));
+      film?.render(filmPosition(screens));
       if (dirty || scroll !== lastScroll) {
         dirty = false;
         lastScroll = scroll;
-        if (scroll > 2) film?.complete();
+        // Só enquanto a hero está à vista: quem volta direto ao meio da página não baixa o filme.
+        if (scroll > 2 && screens < SCROLL.runway + 1.35) activate();
         render(scroll);
       }
       launcher?.frame(time);
@@ -170,9 +153,8 @@ export function HomeMotion({ children }: { children: ReactNode }) {
     return () => {
       cancelAnimationFrame(frame);
       cancelAnimationFrame(introFrame);
-      clearTimeout(filmTimer);
-      clearTimeout(prepareTimer);
-      clearTimeout(completeTimer);
+      button?.removeEventListener("pointerdown", activate);
+      button?.removeEventListener("click", activate);
       window.removeEventListener(SPLASH_OPEN_EVENT, play);
       window.removeEventListener(SPLASH_LANDED_EVENT, land);
       sizes.disconnect();

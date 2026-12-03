@@ -16,9 +16,6 @@
   mask: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent), linear-gradient(to bottom, transparent, #000 3%, #000 82%, transparent);
   mask-composite: intersect; }
 .hero-film picture { display: contents; }
-/* Flutua de leve, como quem paira no ar. */
-.landed .hero-film { animation: hover-fly 4.8s ease-in-out infinite; }
-@keyframes hover-fly { 50% { translate: 0 -10px; } }
 .hero-film img, .hero-film canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .hero-film:has(canvas[data-ready]) img { visibility: hidden; }
 .hero-runway { height: 100svh; }
@@ -64,8 +61,6 @@
 
 /* O botão da hero virando flecha (arrowLaunch.ts). */
 .launching .flight-arrow { visibility: hidden; }
-/* O cupido para de flutuar enquanto a flecha chega ao arco, para ela encaixar no lugar. */
-.launching.landed .hero-film { animation-play-state: paused; }
 /* A camada recebe o toque: um segundo toque durante a cena não abre o evento que passa por baixo. */
 .launch-layer { position: fixed; inset: 0; z-index: 900; overflow: hidden; }
 .launch-pill { position: absolute; display: grid; place-items: center; border-radius: 999px; background: #fff; color: #14080a; box-shadow: 0 18px 50px rgba(0, 0, 0, .45); will-change: transform; }

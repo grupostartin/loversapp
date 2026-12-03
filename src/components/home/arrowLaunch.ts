@@ -41,8 +41,6 @@ export function createArrowLaunch({ button, destination, home, lenis, flight, ca
   let layer: HTMLDivElement | null = null;
   let step: ((time: number) => void) | null = null;
   let safety = 0;
-  // 1 = o cupido bate as asas parado; 0 = quieto no primeiro quadro, para receber a flecha.
-  let idle = 1;
 
   function finish() {
     if (!layer) return;
@@ -52,7 +50,6 @@ export function createArrowLaunch({ button, destination, home, lenis, flight, ca
     layer.remove();
     layer = null;
     step = null;
-    idle = 1;
     home.classList.remove("launching");
     button.style.visibility = "";
   }
@@ -92,7 +89,7 @@ export function createArrowLaunch({ button, destination, home, lenis, flight, ca
     const center = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     // Ponta da flecha quando ela nasce, centralizada no lugar do botão.
     const origin = { x: center.x + width * (SPRITE_TIP - 0.5), y: center.y };
-    // Largura que esta imagem teria se a flecha dela fosse a do arco (unidades: ver flightSprite).
+    // Largura que esta imagem teria se a flecha dela fosse a do arco (unidades: ver arrowShape).
     const spriteArrow = (width * ARROW_LENGTH) / (SPRITE_RIGHT - SPRITE_LEFT);
 
     layer = document.createElement("div");
@@ -151,8 +148,6 @@ export function createArrowLaunch({ button, destination, home, lenis, flight, ca
     step = (time) => {
       start ||= time;
       const elapsed = time - start;
-      // O cupido vai parando no primeiro quadro enquanto a flecha chega.
-      idle = 1 - smooth(clamp(elapsed / LOAD_START));
 
       if (!blending) {
         // Entra no arco por trás, deslizando na direção da flecha do cupido, como quem a encaixa.
@@ -213,8 +208,6 @@ export function createArrowLaunch({ button, destination, home, lenis, flight, ca
     frame(time: number) {
       step?.(time);
     },
-    /** Quanto do movimento parado do cupido deve aparecer (0 a 1). */
-    idleAmount: () => idle,
     destroy() {
       button.removeEventListener("click", click);
       finish();
