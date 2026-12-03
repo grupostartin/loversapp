@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
 import { Segmented } from "@/components/Fields";
 import { CopyLink } from "@/components/CopyButton";
@@ -23,6 +24,7 @@ export default async function Team() {
     <>
       <div className="toolbar">
         <h1>Equipe</h1>
+        <Link className="btn secondary" href="/admin/equipe/vendas">Vendas por promotor</Link>
         <Modal label="Senha de cliente" title="Link de nova senha" className="btn secondary">
           <CustomerReset minutes={RESET_MINUTES} />
         </Modal>
@@ -53,7 +55,10 @@ export default async function Team() {
             </div>
           </div>
           {user.promoter && <CopyLink url={`${base}/p/${user.promoter.slug}`} />}
-          <div style={{ marginTop: 12 }}>
+          <div className="row" style={{ marginTop: 12 }}>
+          {user.promoter && (
+            <Link className="btn small" href={`/admin/equipe/vendas?promotor=${user.promoter.id}#p-${user.promoter.id}`}>Ver vendas</Link>
+          )}
           <Modal label="Gerenciar" title={user.name} className="btn secondary small">
             <ActionForm action={memberCommand.bind(null, user.id)} resetOnSuccess>
               <label>Nova senha<input type="password" name="password" minLength={8} required autoComplete="new-password" placeholder="mínimo 8 caracteres" /></label>

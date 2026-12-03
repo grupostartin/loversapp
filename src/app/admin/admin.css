@@ -449,6 +449,26 @@
 
 .folds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 12px; align-items: start; }
 .folds .card + .card { margin-top: 0; }
+/* Relatório por promotor: cada um abre a lista de compradores. */
+.promoters { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.promoters .card + .card { margin-top: 0; }
+.promoter > summary { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; margin: 0; list-style: none; }
+.promoter > summary::-webkit-details-marker { display: none; }
+.promoter > summary::after { content: "Ver compradores ▾"; grid-column: 2 / -1; justify-self: end; margin-top: -6px; font-size: .72rem; font-weight: 600; color: var(--muted); }
+.promoter[open] > summary { margin-bottom: 14px; }
+.promoter[open] > summary::after { content: "Fechar ▴"; }
+.promoter > summary .avatar { grid-row: 1; border-radius: 14px; width: 44px; height: 44px; }
+.promoter > summary strong, .promoter > summary small { display: block; overflow-wrap: anywhere; }
+.promoter > summary small { font-size: .76rem; font-weight: 500; color: var(--muted); }
+.promoter > summary b { font-size: 1.1rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sales { margin: 12px 0 0; padding: 0; list-style: none; }
+.sales li { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); }
+.sales li > div { min-width: 0; }
+.sales strong { margin-right: 8px; overflow-wrap: anywhere; }
+.sales small { display: block; padding: 2px 0; font-size: .76rem; color: var(--muted); }
+.sales small a { text-decoration: underline; text-underline-offset: 3px; }
+.sales b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
 .fold summary { margin: 0; }
 .fold[open] summary { margin-bottom: 10px; }
 .result-list li, .entries li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; }

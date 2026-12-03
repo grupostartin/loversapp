@@ -53,7 +53,7 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
   const situation = eventSituation(event);
 
   return (
-    <div className="container">
+    <div className="container event-page">
       {!event.published && <p className="alert warn">Rascunho: só administradores veem esta página.</p>}
       <header className="event-hero">
         {event.bannerId && <img src={`/api/img/${event.bannerId}`} alt="" />}
@@ -63,18 +63,27 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
         </div>
       </header>
       <EventNotice event={event} />
+      {/* Ordem da página: banner, dados do evento, ingressos e só depois as informações. */}
       <div className="event-layout">
-        <div>
-          <div className="facts">
-            <div className="fact">
-              <CalendarIcon />
-              <div><strong>Quando</strong><span>{eventDate(event)}</span></div>
-            </div>
-            <div className="fact">
-              <PinIcon />
-              <div><strong>Onde</strong><span>{[event.venue, event.city].filter(Boolean).join(" · ") || "Em breve"}</span></div>
-            </div>
+        <div className="facts">
+          <div className="fact">
+            <CalendarIcon />
+            <div><strong>Quando</strong><span>{eventDate(event)}</span></div>
           </div>
+          <div className="fact">
+            <PinIcon />
+            <div><strong>Onde</strong><span>{[event.venue, event.city].filter(Boolean).join(" · ") || "Em breve"}</span></div>
+          </div>
+        </div>
+        {situation === "OPEN" ? (
+          <TicketPicker slug={event.slug} sectors={sectors} max={MAX_TICKETS_PER_ORDER} />
+        ) : (
+          <section className="card picker" id="ingressos">
+            <h2>{SITUATION_LABEL[situation]}</h2>
+            <p className="muted">{salesProblem(event)}</p>
+          </section>
+        )}
+        <div>
           <section className="card">
             <h2>Sobre o evento</h2>
             {event.description && <p className="pre">{event.description}</p>}
@@ -102,14 +111,6 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
             </section>
           )}
         </div>
-        {situation === "OPEN" ? (
-          <TicketPicker slug={event.slug} sectors={sectors} max={MAX_TICKETS_PER_ORDER} />
-        ) : (
-          <section className="card picker" id="ingressos">
-            <h2>{SITUATION_LABEL[situation]}</h2>
-            <p className="muted">{salesProblem(event)}</p>
-          </section>
-        )}
       </div>
     </div>
   );

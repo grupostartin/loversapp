@@ -22,6 +22,12 @@ Conferências: `npm test`, `npm run test:db`, `npm run typecheck` e `npm run bui
 - No site no ar, pelo Terminal da aplicação no Coolify: `DEMO_ONLINE=sim npx tsx scripts/dados-demo.ts criar` (ou `apagar`). Os eventos fictícios futuros aparecem no site público. Apague antes de abrir as vendas reais.
 - Ícones animados em `src/components/icons-animated` (lucide-animated.com, licença MIT).
 
+## Apagar os dados de teste
+
+`scripts/limpar-testes.sql` zera pedidos, cobranças, ingressos, cortesias, lista, portaria, vendas no caixa e os vendidos dos lotes; apaga as contas e os cupons de teste listados no começo do arquivo. Eventos, lotes e preços ficam. Rodar uma vez, antes das vendas reais: no Coolify, banco `loversapp-db` > Terminal, abrir `psql -U postgres -d loversapp`, colar o arquivo inteiro e sair com `\q`. Não tem como desfazer; antes, faça uma cópia com `pg_dump -U postgres -d loversapp -Fc -f /var/lib/postgresql/antes-da-limpeza.dump`. Ele se recusa a rodar se houver venda com dinheiro de verdade.
+
+A página de compra (`/evento/[slug]`) segue sempre esta ordem, em uma coluna: banner, data e local, ingressos, informações e produtos.
+
 ## Endereços
 
 | Endereço | Quem usa |
@@ -31,6 +37,7 @@ Conferências: `npm test`, `npm run test:db`, `npm run typecheck` e `npm run bui
 | `/termos`, `/privacidade`, `/reembolso` | Textos legais (público) |
 | `/p/nome` | Link único do promotor (`?evento=slug` abre direto um evento) |
 | `/admin` | Administrador |
+| `/admin/equipe/vendas` | Administrador: vendas de cada promotor |
 | `/promotor` | Promotor |
 | `/portaria` | Portaria (perfil Portaria ou Admin) |
 
@@ -100,6 +107,7 @@ Na portaria, aba **Sem QR Code**: busque pelo nome ou pelo CPF completo. O CPF �
 - **Promoção:** tem nome (ex.: Lote Duplo), um preço só, quantos ingressos entrega (2 a 10), para quem (sem distinção, masculino, feminino ou casal) e quantidade própria, que não mexe no estoque dos outros. Quem compra 1 leva todos os ingressos, cada um com seu QR Code e participante. É a mesma promoção em dois lotes quando nome, público e número de ingressos são iguais. O limite de 10 por pedido conta ingressos.
 - **Ingresso com pedidos:** não sai do lote nem muda de tipo. Para parar de vender, deixe a quantidade igual ao que já foi vendido ou reservado.
 - **Período de venda:** cada lote pode ter "vender a partir de" e "vender até". A fila é em ordem: um lote programado não é ultrapassado pelo seguinte.
+- **Vendas por promotor:** em Equipe > **Vendas por promotor** (ou no Dashboard, "Ver relatório"): ingressos, pedidos, valor e compradores de cada um, com filtro por evento. Conta só pedidos pagos, inclusive os de teste (marcados); cancelado sai da conta. Código em `src/lib/promoter-report.ts`.
 - **Lista:** entrada grátis até o horário limite. Depois, vale o preço de portaria menos o desconto, e a cobrança entra no caixa.
 - **Promotor:** sem comissão. A venda é atribuída por 30 dias a quem abriu o link, no mesmo aparelho (vale o último link aberto).
 - **Cortesia:** não desconta do estoque do lote.
@@ -134,6 +142,7 @@ Na portaria, aba **Sem QR Code**: busque pelo nome ou pelo CPF completo. O CPF �
 
 - Cada ingresso válido tem o botão **Baixar ingresso (PDF)** (pedido e `/ingresso/[code]`). No pedido com vários, um botão baixa todos, uma página por pessoa.
 - Arte: banner do evento no topo (sem banner, o cupido), nome do evento, data, local, titular, quem comprou (acompanhante), setor, tipo, lote, QR Code e número do ingresso. CPF e nascimento não entram: o arquivo é repassado.
+- No iPhone e no iPad o botão abre a folha do sistema, em **Salvar em Arquivos** a pessoa escolhe a pasta (o link de download comum só abria o PDF em outra página). Nos demais aparelhos o arquivo é baixado direto.
 - O PDF é montado no próprio aparelho: desenho em `src/components/ticket/draw.ts`, arquivo em `src/lib/pdf.ts`, dados em `src/lib/ticket-art.ts`.
 - Logo após o pagamento aparece uma animação curta com o botão de baixar (`Celebration.tsx`): uma vez por aparelho, nos primeiros 15 minutos depois de pago.
 

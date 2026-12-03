@@ -85,7 +85,7 @@ label.check { display: flex; align-items: center; color: var(--text); }
 .event-hero .meta { color: #f0dcdd; font-size: 1rem; }
 .meta { display: flex; gap: 8px; align-items: center; color: var(--muted); margin: 0; }
 .meta svg, .fact svg { color: var(--brand); flex: none; }
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .fact { display: flex; gap: 12px; align-items: flex-start; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
 .fact svg { width: 22px; height: 22px; margin-top: 2px; }
 .fact strong { display: block; }
@@ -93,7 +93,10 @@ label.check { display: flex; align-items: center; color: var(--text); }
 .picker { scroll-margin-top: 90px; }
 .buy-bar { display: none; }
 .banner { width: 100%; aspect-ratio: 16 / 6; object-fit: cover; border-radius: var(--radius); margin-top: 20px; background: linear-gradient(135deg, #3d0307, #0f0f0f); }
-.event-layout { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 24px; margin-top: 24px; align-items: start; }
+/* Página de compra: uma coluna só, para a ordem ser a mesma no celular e no computador. */
+.container.event-page { width: min(760px, 100% - 32px); }
+.event-page .event-hero h1 { font-size: clamp(2.4rem, 7vw, 3.6rem); }
+.event-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; }
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .gallery figure { margin: 0; }
 .gallery img { aspect-ratio: 1; object-fit: cover; width: 100%; border-radius: 8px; border: 1px solid var(--line); }
@@ -168,7 +171,7 @@ details[open] summary { margin-bottom: 14px; }
 .door-person strong { display: block; font-size: 1.3rem; overflow-wrap: anywhere; }
 
 @media (max-width: 860px) {
-  .event-layout, .panel { grid-template-columns: 1fr; }
+  .panel { grid-template-columns: 1fr; }
   .sidebar { flex-direction: row; flex-wrap: wrap; }
   .sidebar a, .sidebar button { width: auto; background: var(--surface); }
   .banner { aspect-ratio: 16 / 9; }

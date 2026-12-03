@@ -184,7 +184,7 @@ export default async function AdminHome() {
         <section className="panel-card sec-ranking rise" style={order(8)}>
           <header className="card-head" data-icon-host>
             <h2><LiveIcon name="team" /> Vendas por promotor</h2>
-            <Link href="/admin/equipe">Ver equipe</Link>
+            <Link href="/admin/equipe/vendas">Ver relatório</Link>
           </header>
           {data.ranking.length === 0 ? (
             <Empty>Nenhuma venda por link de promotor ainda.</Empty>

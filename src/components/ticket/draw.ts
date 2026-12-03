@@ -1,4 +1,4 @@
-// Desenha o ingresso (banner do evento, dados e QR Code) e baixa em PDF. Só roda no navegador.
+// Desenha o ingresso (banner do evento, dados e QR Code) e monta o PDF. Só roda no navegador.
 import { imagesToPdf, type PdfImage } from "@/lib/pdf";
 
 export interface TicketArt {
@@ -222,14 +222,24 @@ async function toPdfImage(canvas: HTMLCanvasElement): Promise<PdfImage> {
   return { jpeg: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height };
 }
 
+const drawn = new Map<string, Promise<PdfImage>>();
+
+/** Cada ingresso é desenhado uma vez: o botão de todos aproveita o que o de cada um já fez. */
+function ticketPage(ticket: TicketArt) {
+  const key = JSON.stringify(ticket);
+  let page = drawn.get(key);
+  if (!page) {
+    page = drawTicket(ticket).then(toPdfImage);
+    drawn.set(key, page);
+    page.catch(() => drawn.delete(key)); // falhou: o próximo toque tenta de novo
+  }
+  return page;
+}
+
 /** Um arquivo PDF com uma página por ingresso. */
-export async function downloadTickets(tickets: TicketArt[]) {
+export async function ticketsPdf(tickets: TicketArt[]) {
   const pages: PdfImage[] = [];
-  for (const ticket of tickets) pages.push(await toPdfImage(await drawTicket(ticket)));
-  const url = URL.createObjectURL(new Blob([imagesToPdf(pages, W / 3, H / 3)], { type: "application/pdf" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = tickets.length === 1 ? tickets[0].fileName : `ingressos-${tickets[0].slug}.pdf`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  for (const ticket of tickets) pages.push(await ticketPage(ticket));
+  const name = tickets.length === 1 ? tickets[0].fileName : `ingressos-${tickets[0].slug}.pdf`;
+  return new File([imagesToPdf(pages, W / 3, H / 3)], name, { type: "application/pdf" });
 }
