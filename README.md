@@ -4,6 +4,16 @@ Venda de ingressos com painel admin, painel do promotor, fluxo de caixa, lista e
 
 Tecnologia: Next.js, TypeScript, Prisma, PostgreSQL, Three.js e Lenis.
 
+## Licença
+
+O código está sob a licença MIT (arquivo `LICENSE`).
+
+Não entram na licença, com todos os direitos reservados: os nomes LoversApp e LoversClub, a logo e os ícones (`public/icons/`, `src/app/icon.svg`, `favicon.ico`, `apple-icon.png`), o cupido e a flecha (`public/hero/`), a capa de prévia (`public/og-capa.jpg`) e as capas de demonstração (`scripts/demo-capas/`).
+
+De terceiros, com as próprias licenças: os ícones animados (`src/components/icons-animated/LICENSE`), as fontes (pacotes Fontsource) e as dependências do `package.json`. As mãos do rodapé vêm de uma obra em domínio público (ver "Rodapé").
+
+Quem instalar o sistema deve trocar a marca, as imagens, os dados de quem vende (`src/lib/company.ts`), o WhatsApp de suporte (`src/lib/support.ts`) e revisar os textos legais.
+
 ## Rodar no computador
 
 1. `npm install`
