@@ -87,6 +87,7 @@ export async function startPayment(orderId: string, method: Method, returnUrl: s
   } catch (error) {
     await db.payment.update({ where: { id: payment.id }, data: { status: "EXPIRED" } });
     console.error("Falha ao criar cobrança", payment.id, error);
+    if (error instanceof UserError) throw error; // o provedor já disse o motivo em palavras para o comprador
     throw new UserError("Não foi possível gerar o pagamento agora. Tente de novo.");
   }
   return payment.id;

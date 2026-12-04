@@ -26,6 +26,10 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   if (path === "/customers") return Response.json({ data: [{ id: "cus_1" }] });
   if (path === "/payments") {
     const body = JSON.parse(String(init?.body));
+    if (body.value < 10) {
+      const description = `O valor da cobrança (R$ ${body.value}) menos o valor do desconto (R$ 0,00) não pode ser menor que R$ 10,00.`;
+      return Response.json({ errors: [{ description }] }, { status: 400 });
+    }
     const created = { id: `pay_live_${charges.size + 1}`, status: "PENDING", value: body.value, externalReference: body.externalReference };
     charges.set(created.id, created);
     return Response.json(created);
@@ -46,7 +50,7 @@ function mode(payment: string, key: string) {
 
 let serial = 0;
 
-async function charge() {
+async function charge(priceCents = 5000) {
   const n = ++serial;
   const event = await db.event.create({
     data: {
@@ -54,14 +58,14 @@ async function charge() {
       title: `Evento no ar ${n}`,
       startsAt: new Date(Date.now() + 30 * 86_400_000),
       published: true,
-      sectors: { create: { name: "Pista", lots: { create: { name: "1º lote", position: 1, prices: { create: { category: "UNISSEX", priceCents: 5000, quantity: 10 } } } } } },
+      sectors: { create: { name: "Pista", lots: { create: { name: "1º lote", position: 1, prices: { create: { category: "UNISSEX", priceCents, quantity: 10 } } } } } },
     },
     include: { sectors: { include: { lots: { include: { prices: true } } } } },
   });
   const lot = event.sectors[0].lots[0];
   const order = await createReservedOrder(
     { eventId: event.id, buyerName: "Ana Teste", buyerCpf: "52998224725", buyerEmail: "ana@example.com", buyerPhone: "31999998888" },
-    [{ lotId: lot.id, priceId: lot.prices[0].id, category: "UNISSEX", quantity: 1, unitPriceCents: 5000 }],
+    [{ lotId: lot.id, priceId: lot.prices[0].id, category: "UNISSEX", quantity: 1, unitPriceCents: priceCents }],
   );
   const id = await startPayment(order.id, "PIX", "http://localhost/pedido");
   return { orderId: order.id, id, payment: await db.payment.findUniqueOrThrow({ where: { id } }) };
@@ -120,6 +124,11 @@ test("venda de verdade: o aviso só libera o que o Asaas confirmar", async () =>
   assert.equal(paid.isTest, false);
   assert.equal(paid.tickets.length, 1);
   assert.equal(paid.tickets[0].isTest, false);
+});
+
+test("abaixo do mínimo do Asaas, o comprador vê o motivo", async () => {
+  mode("live", LIVE_KEY);
+  await assert.rejects(charge(1), { message: "O valor mínimo para pagar no Pix é R$ 10,00." });
 });
 
 test("sem token configurado, ou curto, todo aviso é recusado", async () => {

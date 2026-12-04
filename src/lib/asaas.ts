@@ -1,6 +1,7 @@
 // Pix pelo Asaas, no ambiente de testes (sandbox) e na produção. Cada ambiente só aceita a chave dele,
 // reconhecida pelo começo: uma chave trocada de lugar fica sem efeito, em vez de cobrar sem querer.
 import { createHash, timingSafeEqual } from "node:crypto";
+import { UserError } from "./orders";
 import type { ChargeRef, ChargeState, PaymentProvider } from "./payment-providers";
 import { brasiliaDay, onlyDigits } from "./rules";
 
@@ -133,6 +134,10 @@ function pixProvider(name: string, environment: Environment, ready: () => boolea
         dueDate: brasiliaDay(expiresAt),
         externalReference: reference,
         description: description.slice(0, 500),
+      }).catch((error) => {
+        // O mínimo é da conta no Asaas: o valor é lido da própria recusa, em vez de fixado aqui.
+        const minimum = error instanceof AsaasError ? /não pode ser menor que (R\$\s*[\d.]*\d,\d{2})/.exec(error.message)?.[1] : undefined;
+        throw minimum ? new UserError(`O valor mínimo para pagar no Pix é ${minimum}.`) : error;
       });
       try {
         const qr = await asaas<{ payload: string }>("GET", `/payments/${payment.id}/pixQrCode`);

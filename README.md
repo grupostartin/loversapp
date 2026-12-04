@@ -76,6 +76,8 @@ Sem `ASAAS_API_KEY`, o Pix é simulado dentro do site, e é assim que `npm run t
 4. No Asaas, em Integrações > Webhooks: URL `APP_URL` + `/api/webhooks/asaas`, o mesmo token, eventos de cobrança recebida, estornada e removida.
 5. Confira em Fluxo de caixa > Pagamentos o aviso "Pix no ar", faça uma compra real pequena e cancele o pedido para testar o estorno.
 
+O Asaas recusa cobrança abaixo do mínimo da conta (em 2026-12-03: R$ 10,00, já contando a taxa); o comprador vê esse aviso. Vale para ingresso, produto vendido sozinho e pedido com cupom.
+
 Sem o webhook o ingresso sai do mesmo jeito, pela conferência de cada minuto. Em `live` só aparece o Pix. **Estorne sempre pelo site** (cancelando o pedido): estorno feito direto no painel do Asaas não invalida o ingresso.
 
 | Parte | Onde |
